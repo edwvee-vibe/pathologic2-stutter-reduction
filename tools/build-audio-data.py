@@ -34,7 +34,8 @@ def main():
             break
     files = sorted(f for f in os.listdir(data_dir)
                    if (f.endswith(".assets") and not f.endswith(".resS")) or (f.startswith("level") and "." not in f))
-    clips = []
+    clips = []        # streamed (load type 2)
+    decompress = []   # decompressed on load (0) and not loaded in the background: loaded on the main thread
     counts = {}
     for fn in files:
         path = os.path.join(data_dir, fn)
@@ -50,7 +51,7 @@ def main():
                 t = o.read_typetree()
                 lt = t.get("m_LoadType")
                 counts[lt] = counts.get(lt, 0) + 1
-                if lt != 2:
+                if lt not in (0, 2):
                     continue
                 # Layout (Unity 2022.3): m_Name (int32 length + UTF-8, aligned to 4), m_LoadType int32, m_Channels,
                 # m_Frequency, m_BitsPerSample int32, m_Length float, m_IsTrackerFormat, m_Ambisonic (bytes, aligned),
@@ -68,7 +69,7 @@ def main():
                         or abs(length - t["m_Length"]) > 1e-4 or bool(preload) != t["m_PreloadAudioData"]
                         or bool(background) != t["m_LoadInBackground"]):
                     sys.exit(f"Unexpected layout in {fn}, path id {o.path_id} ({t['m_Name']}): not patching anything")
-                clips.append({
+                entry = {
                     "file": fn,
                     "pathId": o.path_id,
                     "name": t["m_Name"],
@@ -81,18 +82,34 @@ def main():
                     "channels": ch,
                     "frequency": hz,
                     "bytes": int(t.get("m_Resource", {}).get("m_Size", 0)),
-                })
-    # The list must come from the original files: with Stutter Reduction on, most clips are already "in memory".
+                }
+                if lt == 2:
+                    clips.append(entry)
+                elif not background:
+                    decompress.append(entry)
+    # The streamed list must come from the original files: with Stutter Reduction on, most clips are already "in memory".
+    # Then the list from the existing data file is kept (same game version). The decompressed-on-load clips are not
+    # changed by ShortSoundsInMemory, so they are read as they are.
     if len(clips) < 1000:
-        sys.exit(f"Only {len(clips)} streamed clips found: the game files look patched (Stutter Reduction on). Set "
-                 "ShortSoundsInMemory = false and start the game once, or verify the game files in Steam, then run this again.")
+        old = None
+        if os.path.exists(args.out):
+            with open(args.out, encoding="utf-8") as f:
+                old = json.load(f)
+        if not old or old.get("gameVersion") != version or len(old.get("clips", [])) < 1000:
+            sys.exit(f"Only {len(clips)} streamed clips found: the game files look patched (Stutter Reduction on). Set "
+                     "ShortSoundsInMemory = false and start the game once, or verify the game files in Steam, then run this again.")
+        print(f"Game files are patched: keeping the {len(old['clips'])} streamed clips from {args.out}")
+        clips = old["clips"]
+        if any(c.get("background") for c in decompress):
+            sys.exit("Unexpected: a decompressed clip with background loading in the list")
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, "w", encoding="utf-8") as f:
-        json.dump({"gameVersion": version, "clips": clips}, f, indent=0)
+        json.dump({"gameVersion": version, "clips": clips, "decompress": decompress}, f, indent=0)
     print("Load types:", {LOAD_TYPES.get(k, k): v for k, v in sorted(counts.items(), key=lambda kv: str(kv[0]))})
     short = [c for c in clips if c["seconds"] <= 60]
     print(f"Streamed clips: {len(clips)}, of them up to 60 s: {len(short)} "
           f"({sum(c['bytes'] for c in short) / 1048576:.0f} MB compressed)")
+    print(f"Decompressed on load, not in the background: {len(decompress)} clips")
     print("Game version:", version, "- written:", args.out)
 
 

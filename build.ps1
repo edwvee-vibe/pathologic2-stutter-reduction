@@ -22,17 +22,19 @@ if ($RefreshData -or -not (Test-Path $json)) {
     if ($LASTEXITCODE -ne 0) { throw "tools\build-audio-data.py failed" }
 }
 
-# data -> obj\audio.data: gzip of "P2SR-AUDIO 1<TAB>version", then per clip
-# file, nameOffset, loadTypeOffset, backgroundOffset, background, seconds, name (tab-separated)
+# data -> obj\audio.data: gzip of "P2SR-AUDIO 2<TAB>version", then per clip
+# kind (S streamed, D decompressed on load), file, nameOffset, loadTypeOffset, backgroundOffset, background, seconds, name
 New-Item -ItemType Directory -Force $obj, $dist | Out-Null
 $data = Get-Content $json -Raw -Encoding UTF8 | ConvertFrom-Json
 $sb = New-Object System.Text.StringBuilder
-[void]$sb.Append("P2SR-AUDIO 1`t$($data.gameVersion)`n")
+[void]$sb.Append("P2SR-AUDIO 2`t$($data.gameVersion)`n")
 $inv = [Globalization.CultureInfo]::InvariantCulture
-foreach ($c in $data.clips) {
-    if ($c.name -match "[`t`r`n]") { throw "Clip name with a tab or line break: $($c.name)" }
-    [void]$sb.Append("$($c.file)`t$($c.nameOffset)`t$($c.loadTypeOffset)`t$($c.backgroundOffset)`t$($c.background)`t")
-    [void]$sb.Append(([double]$c.seconds).ToString('0.###', $inv)).Append("`t").Append($c.name).Append("`n")
+foreach ($set in @(@('S', $data.clips), @('D', $data.decompress))) {
+    foreach ($c in $set[1]) {
+        if ($c.name -match "[`t`r`n]") { throw "Clip name with a tab or line break: $($c.name)" }
+        [void]$sb.Append("$($set[0])`t$($c.file)`t$($c.nameOffset)`t$($c.loadTypeOffset)`t$($c.backgroundOffset)`t$($c.background)`t")
+        [void]$sb.Append(([double]$c.seconds).ToString('0.###', $inv)).Append("`t").Append($c.name).Append("`n")
+    }
 }
 $bytes = [Text.Encoding]::UTF8.GetBytes($sb.ToString())
 $out = [IO.File]::Create((Join-Path $obj 'audio.data'))
@@ -43,7 +45,7 @@ try {
 } finally {
     $out.Dispose()
 }
-"Sound data: $($data.clips.Count) streamed clips of game $($data.gameVersion)"
+"Sound data: $($data.clips.Count) streamed and $(@($data.decompress).Count) decompressed-on-load clips of game $($data.gameVersion)"
 
 foreach ($proj in @('src\Plugin\Pathologic2StutterReduction.csproj', 'src\Preloader\Pathologic2StutterReduction.Preloader.csproj')) {
     & dotnet build (Join-Path $root $proj) -c Release -nologo "-p:GameDir=$GameDir" "-p:OutDir=$root\bin\Release\"

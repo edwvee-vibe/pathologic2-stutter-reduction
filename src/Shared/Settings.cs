@@ -27,6 +27,14 @@ namespace Pathologic2StutterReduction
                 new AcceptableValueRange<float>(1f, 600f)));
         }
 
+        public static ConfigEntry<bool> BindDecompressedInBackground(ConfigFile cfg)
+        {
+            return cfg.Bind("Sounds", "DecompressedInBackground", false,
+                "Experiment. 724 short sounds (footsteps and the like) are decompressed when their scene or object loads, on the " +
+                "main thread. true: they load in the background instead. A sound played right after loading may start a moment " +
+                "late the first time. Applied at the next game start; false writes the original bytes back.");
+        }
+
         public static ConfigEntry<bool> BindFlockCache(ConfigFile cfg)
         {
             return cfg.Bind("Birds", "RememberFlockController", true,

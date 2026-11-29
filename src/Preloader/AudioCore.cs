@@ -19,6 +19,7 @@ namespace Pathologic2StutterReduction
 {
     public sealed class AudioClipEntry
     {
+        public bool Decompressed; // 'D': decompressed on load (only "load in background" may change); 'S': streamed
         public string File, Name;
         public long NameOffset, LoadTypeOffset, BackgroundOffset;
         public byte Background;
@@ -28,25 +29,26 @@ namespace Pathologic2StutterReduction
     public sealed class AudioResult
     {
         public string State = "unknown";  // "on", "off", "partly", "unknown", "in use"
-        public int InMemory, Streaming, Changed;
+        public int InMemory, Streaming, DecompressedInBackground, Changed;
         public override string ToString()
         {
-            return State + " (" + InMemory + " clips in memory, " + Streaming + " streamed, " + Changed + " changed now)";
+            return State + " (" + InMemory + " clips in memory, " + Streaming + " streamed, " + DecompressedInBackground +
+                   " decompressed-on-load clips loaded in the background, " + Changed + " changed now)";
         }
     }
 
     public static class AudioCore
     {
         public const string ResourceName = "audio.data";
-        const byte Streaming = 2, InMemory = 1;
+        const byte Streaming = 2, InMemory = 1, Decompress = 0;
         static string gameVersion;
         static List<AudioClipEntry> clips;
 
         public static string GameVersion { get { Load(); return gameVersion; } }
         public static int ClipCount { get { Load(); return clips.Count; } }
 
-        // Format (gzip, UTF-8 text): "P2SR-AUDIO 1\t<game version>", then one line per clip:
-        // file \t nameOffset \t loadTypeOffset \t backgroundOffset \t background \t seconds \t name
+        // Format (gzip, UTF-8 text): "P2SR-AUDIO 2\t<game version>", then one line per clip:
+        // kind (S or D) \t file \t nameOffset \t loadTypeOffset \t backgroundOffset \t background \t seconds \t name
         static void Load()
         {
             if (clips != null) return;
@@ -57,22 +59,23 @@ namespace Pathologic2StutterReduction
             using (var r = new StreamReader(gz, Encoding.UTF8))
             {
                 string[] head = (r.ReadLine() ?? "").Split('\t');
-                if (head.Length < 2 || head[0] != "P2SR-AUDIO 1") throw new InvalidDataException("unknown data format");
+                if (head.Length < 2 || head[0] != "P2SR-AUDIO 2") throw new InvalidDataException("unknown data format");
                 gameVersion = head[1];
                 string line;
                 while ((line = r.ReadLine()) != null)
                 {
                     if (line.Length == 0) continue;
-                    string[] p = line.Split(new[] { '\t' }, 7);
+                    string[] p = line.Split(new[] { '\t' }, 8);
                     list.Add(new AudioClipEntry
                     {
-                        File = p[0],
-                        NameOffset = long.Parse(p[1]),
-                        LoadTypeOffset = long.Parse(p[2]),
-                        BackgroundOffset = long.Parse(p[3]),
-                        Background = byte.Parse(p[4]),
-                        Seconds = float.Parse(p[5], System.Globalization.CultureInfo.InvariantCulture),
-                        Name = p[6]
+                        Decompressed = p[0] == "D",
+                        File = p[1],
+                        NameOffset = long.Parse(p[2]),
+                        LoadTypeOffset = long.Parse(p[3]),
+                        BackgroundOffset = long.Parse(p[4]),
+                        Background = byte.Parse(p[5]),
+                        Seconds = float.Parse(p[6], System.Globalization.CultureInfo.InvariantCulture),
+                        Name = p[7]
                     });
                 }
             }
@@ -80,10 +83,12 @@ namespace Pathologic2StutterReduction
         }
 
         /// <summary>
-        /// enable = true: clips up to maxSeconds in memory (longer ones streamed, as in the game); false: the original bytes.
+        /// enable = true: streamed clips up to maxSeconds in memory (longer ones streamed, as in the game); false: original.
+        /// decompressedInBackground = true: the clips decompressed on load also load in the background; false: original.
         /// dataDir is Pathologic_Data. Writes only bytes that differ, and only after every clip of every file matched.
         /// </summary>
-        public static AudioResult Run(string dataDir, bool enable, double maxSeconds, Action<string> info, Action<string> warn)
+        public static AudioResult Run(string dataDir, bool enable, double maxSeconds, bool decompressedInBackground,
+            Action<string> info, Action<string> warn)
         {
             Load();
             var result = new AudioResult();
@@ -125,13 +130,13 @@ namespace Pathologic2StutterReduction
                     foreach (AudioClipEntry c in kv.Value)
                     {
                         int lt = ReadByte(fs, c.LoadTypeOffset);
-                        if (!NameMatches(fs, c) || (lt != Streaming && lt != InMemory))
+                        bool known = c.Decompressed ? lt == Decompress : (lt == Streaming || lt == InMemory);
+                        if (!NameMatches(fs, c) || !known)
                         {
                             mismatch++;
                             if (example == null) example = c.Name + " in " + c.File;
                             continue;
                         }
-                        if (lt == InMemory) result.InMemory++; else result.Streaming++;
                     }
                 }
                 if (mismatch > 0)
@@ -149,9 +154,10 @@ namespace Pathologic2StutterReduction
                     bool written = false;
                     foreach (AudioClipEntry c in kv.Value)
                     {
-                        bool memory = enable && c.Seconds <= maxSeconds;
-                        byte lt = memory ? InMemory : Streaming;
-                        byte bg = memory ? (byte)1 : c.Background;
+                        bool memory = !c.Decompressed && enable && c.Seconds <= maxSeconds;
+                        bool background = c.Decompressed ? decompressedInBackground : memory;
+                        byte lt = c.Decompressed ? Decompress : memory ? InMemory : Streaming;
+                        byte bg = background ? (byte)1 : c.Background;
                         bool changed = false;
                         if (ReadByte(fs, c.LoadTypeOffset) != lt) { WriteByte(fs, c.LoadTypeOffset, lt); changed = true; }
                         if (ReadByte(fs, c.BackgroundOffset) != bg) { WriteByte(fs, c.BackgroundOffset, bg); changed = true; }
@@ -171,10 +177,15 @@ namespace Pathologic2StutterReduction
                     FileStream fs = streams[kv.Key];
                     foreach (AudioClipEntry c in kv.Value)
                     {
-                        if (ReadByte(fs, c.LoadTypeOffset) == InMemory) result.InMemory++; else result.Streaming++;
+                        if (c.Decompressed)
+                        {
+                            if (ReadByte(fs, c.BackgroundOffset) == 1 && c.Background == 0) result.DecompressedInBackground++;
+                        }
+                        else if (ReadByte(fs, c.LoadTypeOffset) == InMemory) result.InMemory++;
+                        else result.Streaming++;
                     }
                 }
-                result.State = result.InMemory == 0 ? "off" : enable ? "on" : "partly";
+                result.State = result.InMemory == 0 && result.DecompressedInBackground == 0 ? "off" : "on";
                 info("game " + gameVersion + ": " + result);
                 return result;
             }

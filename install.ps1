@@ -24,7 +24,7 @@ if ($Uninstall) {
         $core = $asm.GetType('Pathologic2StutterReduction.AudioCore')
         $info = [Action[string]] { param($s) "  $s" | Write-Host }
         $warn = [Action[string]] { param($s) "  WARNING: $s" | Write-Host }
-        $r = $core.GetMethod('Run').Invoke($null, @([string](Join-Path $GameDir 'Pathologic_Data'), $false, [double]0, $info, $warn))
+        $r = $core.GetMethod('Run').Invoke($null, @([string](Join-Path $GameDir 'Pathologic_Data'), $false, [double]0, $false, $info, $warn))
         if ($r.State -ne 'off') {
             throw "The original sound bytes could not be written back (state: $($r.State)). Nothing removed. Steam's 'Verify integrity of game files' restores them."
         }

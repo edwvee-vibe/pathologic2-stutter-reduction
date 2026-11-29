@@ -14,12 +14,13 @@ namespace Pathologic2StutterReduction
     [BepInPlugin(Settings.Guid, "Pathologic 2 Stutter Reduction", Version)]
     public sealed class Plugin : BaseUnityPlugin
     {
-        public const string Version = "1.0.1";
+        public const string Version = "1.1.0";
 
         private void Awake()
         {
             ConfigEntry<bool> sounds = Settings.BindSoundsInMemory(Config);
             ConfigEntry<float> maxSeconds = Settings.BindMaxSeconds(Config);
+            Settings.BindDecompressedInBackground(Config);
             FlockCache.Enabled = Settings.BindFlockCache(Config);
             FlockCache.Enabled.SettingChanged += (s, e) => FlockCache.Refresh(Logger);
             FlockCache.Refresh(Logger);
@@ -41,7 +42,7 @@ namespace Pathologic2StutterReduction
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
             try
             {
-                int streamed = 0, inMemory = 0, decompressed = 0, shortStreamed = 0;
+                int streamed = 0, inMemory = 0, decompressed = 0, shortStreamed = 0, decompressedBackground = 0;
                 foreach (AudioClip c in Resources.FindObjectsOfTypeAll<AudioClip>())
                 {
                     switch (c.loadType)
@@ -51,11 +52,14 @@ namespace Pathologic2StutterReduction
                             if (c.length <= 60f) shortStreamed++;
                             break;
                         case AudioClipLoadType.CompressedInMemory: inMemory++; break;
-                        default: decompressed++; break;
+                        default:
+                            decompressed++;
+                            if (c.loadInBackground) decompressedBackground++;
+                            break;
                     }
                 }
                 Logger.LogInfo($"Sounds loaded now: {inMemory} compressed in memory, {streamed} streamed ({shortStreamed} of them up to 60 s), " +
-                               $"{decompressed} decompressed on load");
+                               $"{decompressed} decompressed on load ({decompressedBackground} of them in the background)");
             }
             catch (Exception e)
             {
