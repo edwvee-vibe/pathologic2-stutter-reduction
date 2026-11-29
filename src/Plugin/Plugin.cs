@@ -25,6 +25,42 @@ namespace Pathologic2StutterReduction
             FlockCache.Refresh(Logger);
             Logger.LogInfo($"Pathologic 2 Stutter Reduction {Version}: birds' flock controller remembered: {FlockCache.Enabled.Value}; " +
                            $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s; set by the preloader at game start)");
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+        }
+
+        /// <summary>
+        /// Once, when the game world first loads: how the loaded sounds are actually loaded in this game session (to see in
+        /// LogOutput.log that the preloader's change is in effect).
+        /// </summary>
+        private void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (scene.path.IndexOf("/Scenes/Pathologic/", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return;
+            }
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
+            try
+            {
+                int streamed = 0, inMemory = 0, decompressed = 0, shortStreamed = 0;
+                foreach (AudioClip c in Resources.FindObjectsOfTypeAll<AudioClip>())
+                {
+                    switch (c.loadType)
+                    {
+                        case AudioClipLoadType.Streaming:
+                            streamed++;
+                            if (c.length <= 60f) shortStreamed++;
+                            break;
+                        case AudioClipLoadType.CompressedInMemory: inMemory++; break;
+                        default: decompressed++; break;
+                    }
+                }
+                Logger.LogInfo($"Sounds loaded now: {inMemory} compressed in memory, {streamed} streamed ({shortStreamed} of them up to 60 s), " +
+                               $"{decompressed} decompressed on load");
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning("Counting the loaded sounds failed: " + e.Message);
+            }
         }
     }
 
