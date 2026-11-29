@@ -2,7 +2,7 @@
 
 A BepInEx mod about the short stutters (hitches) you get while walking or running through the Town. It does not remove
 every stutter, but it removes most of them: with the two changes below, frames over 20 ms became about ten times rarer
-in my recordings. There is no window: the mod works on its own, settings are in a config file.
+in my recordings.
 
 The stutters were noticeable on a Ryzen 7 9800X3D with a GeForce RTX 4080, at least with a mod that increases the draw
 distance (more houses and districts loaded around the player), and they went down a lot with this mod. The difference
@@ -24,6 +24,10 @@ This is done in the game files: at every game start, before the game loads them,
 2 bytes per sound in `Pathologic_Data\resources.assets` and 22 `sharedassets*.assets` files (file sizes stay the same).
 Before writing, every sound's name is checked in the files, so after a game update the mod does nothing instead of
 writing to the wrong place. With the setting off, it writes the original bytes back.
+
+**How well it was tested:** there was no thorough test of whether every sound still plays correctly across the game.
+That sounds are fine was judged from a run through the whole Town on day 3. If a sound goes missing or starts late, set
+`ShortSoundsInMemory = false` (see below) and please report it.
 
 ### 2. Birds' flock controller
 District scenes have bird landing spots that, every time a district appears, look for their flock controller by going
