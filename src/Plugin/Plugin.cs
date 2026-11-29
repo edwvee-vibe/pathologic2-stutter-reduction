@@ -1,0 +1,89 @@
+using System;
+using BepInEx;
+using BepInEx.Configuration;
+using HarmonyLib;
+using UnityEngine;
+
+namespace Pathologic2StutterReduction
+{
+    /// <summary>
+    /// The runtime part of Stutter Reduction (no window, settings in BepInEx\config\pathologic2.stutterreduction.cfg).
+    /// The sound part is the preloader patcher (BepInEx\patchers\pathologic2-stutter-reduction): it changes the game files
+    /// before the game loads them. The sound settings are bound here too so that the config file always lists them.
+    /// </summary>
+    [BepInPlugin(Settings.Guid, "Pathologic 2 Stutter Reduction", Version)]
+    public sealed class Plugin : BaseUnityPlugin
+    {
+        public const string Version = "1.0.0";
+
+        private void Awake()
+        {
+            ConfigEntry<bool> sounds = Settings.BindSoundsInMemory(Config);
+            ConfigEntry<float> maxSeconds = Settings.BindMaxSeconds(Config);
+            FlockCache.Enabled = Settings.BindFlockCache(Config);
+            FlockCache.Enabled.SettingChanged += (s, e) => FlockCache.Refresh(Logger);
+            FlockCache.Refresh(Logger);
+            Logger.LogInfo($"Pathologic 2 Stutter Reduction {Version}: birds' flock controller remembered: {FlockCache.Enabled.Value}; " +
+                           $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s; set by the preloader at game start)");
+        }
+    }
+
+    /// <summary>
+    /// Birds: district scenes have bird landing spot controllers (LandingSpotController) whose flock controller is not set in
+    /// the scene. Every time a district scene appears, each of them looks for one with Object.FindObjectOfType, which walks
+    /// through every object in memory (3.8 ms per call on average in a recording, 36 calls in 5 minutes of walking, most of it
+    /// in the frames where a district appears), and writes a line to Player.log. This remembers the controller found the first
+    /// time and gives it to the others; if it is gone (destroyed), it is looked up again. Same result, no search.
+    /// </summary>
+    internal static class FlockCache
+    {
+        internal static ConfigEntry<bool> Enabled;
+
+        private static Harmony harmony;
+        private static bool patched;
+        private static FlockController cached;
+
+        internal static void Refresh(BepInEx.Logging.ManualLogSource log)
+        {
+            try
+            {
+                harmony = harmony ?? new Harmony(Settings.Guid + ".flock");
+                if (Enabled.Value && !patched)
+                {
+                    harmony.PatchAll(typeof(FlockPatches));
+                    patched = true;
+                }
+                else if (!Enabled.Value && patched)
+                {
+                    harmony.UnpatchSelf();
+                    patched = false;
+                    cached = null;
+                }
+            }
+            catch (Exception e)
+            {
+                log.LogError("Birds' flock controller cache failed, the game's own search is used: " + e);
+            }
+        }
+
+        [HarmonyPatch(typeof(LandingSpotController), nameof(LandingSpotController.Start))]
+        private static class FlockPatches
+        {
+            private static void Prefix(LandingSpotController __instance)
+            {
+                if (__instance._flock != null)
+                {
+                    return; // set in the scene: the game does not search
+                }
+                if (cached == null) // also true when the remembered one was destroyed
+                {
+                    cached = UnityEngine.Object.FindObjectOfType<FlockController>();
+                }
+                if (cached != null)
+                {
+                    __instance._flock = cached; // the game's Start then skips its own search and log line
+                }
+            }
+        }
+    }
+}
