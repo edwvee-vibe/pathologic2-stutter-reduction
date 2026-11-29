@@ -8,6 +8,12 @@ The stutters were noticeable on a Ryzen 7 9800X3D with a GeForce RTX 4080, at le
 distance (more houses and districts loaded around the player), and they went down a lot with this mod. The difference
 from the sounds is most noticeable in infected districts.
 
+> **Caution:** the mod changes how the game loads its sounds, and it was not tested across the whole game. Sounds were
+> only checked on a run through the Town on day 3. If a sound goes missing or starts late, set
+> `ShortSoundsInMemory = false` in the config (see [Disable or uninstall](#disable-or-uninstall)) and please report it.
+> The mod also writes to the game files at every game start (see below); Steam's "Verify integrity of game files"
+> restores them.
+
 ## What it changes
 
 ### 1. Short sounds in memory instead of streaming from disk
