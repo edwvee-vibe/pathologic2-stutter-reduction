@@ -31,10 +31,6 @@ This is done in the game files: at every game start, before the game loads them,
 Before writing, every sound's name is checked in the files, so after a game update the mod does nothing instead of
 writing to the wrong place. With the setting off, it writes the original bytes back.
 
-**How well it was tested:** there was no thorough test of whether every sound still plays correctly across the game.
-That sounds are fine was judged from a run through the whole Town on day 3. If a sound goes missing or starts late, set
-`ShortSoundsInMemory = false` (see below) and please report it.
-
 ### 2. Birds' flock controller
 District scenes have bird landing spots that, every time a district appears, look for their flock controller by going
 through every object in memory: about 4 ms in the frame where a district appears. The mod remembers the controller and
