@@ -32,9 +32,21 @@ Before writing, every sound's name is checked in the files, so after a game upda
 writing to the wrong place. With the setting off, it writes the original bytes back.
 
 ### 2. Birds' flock controller
-District scenes have bird landing spots that, every time a district appears, look for their flock controller by going
-through every object in memory: about 4 ms in the frame where a district appears. The mod remembers the controller and
-gives it to them. Same result, without the search.
+The birds flying over the Town are run by **flock controllers** (`FlockController`): each one creates a flock of birds
+and steers them around an area. District scenes also have **landing spot controllers** (`LandingSpotController`):
+groups of points on roofs and wires where birds from a flock were meant to land. To know which flock to take birds from,
+a landing spot controller has a field that points to a flock controller.
+
+In Unity such a field is normally filled in when the scene is made, in the editor: the scene then stores a direct link
+to the object. That is what "assigned" means. In Pathologic 2's district scenes the field is left empty. So every time a
+district scene appears, its landing spot controller starts with nothing assigned and looks for a flock controller by
+going through every object in memory (`Object.FindObjectOfType`), then writes
+`... has no assigned FlockController, a random FlockController has been assigned` to the game's log. With the Town
+loaded, that search took about 4 ms, in the very frame where a district appears, and it happens again on every load.
+
+In this game version the landing itself is switched off (the landing spots' methods are empty), so the controller found
+this way is not even used for anything you can see. The mod finds a flock controller once, remembers it and fills the
+field in just before the game's own start-up code runs, so the game skips its search. The birds behave the same.
 
 ## Measurements
 Recorded with a frame-time recorder: about half of the walk through healthy districts, half through infected ones,
@@ -62,7 +74,8 @@ measured.
 2. Extract the archive into the game folder. You get `BepInEx\plugins\pathologic2-stutter-reduction\` and
    `BepInEx\patchers\pathologic2-stutter-reduction\`.
 3. Start the game. `BepInEx\LogOutput.log` shows a line like
-   `Pathologic 2 Stutter Reduction 1.0.0: short sounds in memory on (up to 60 s); game files: on (3454 clips in memory, ...)`.
+   `Pathologic 2 Stutter Reduction 1.0.1: short sounds in memory on (up to 60 s); game files: on (3454 clips in memory, ...)`.
+   After a save is loaded, `Sounds loaded now: ... streamed (0 of them up to 60 s)` shows that the change is in effect.
 
 ## Settings
 `BepInEx\config\pathologic2.stutterreduction.cfg`:
