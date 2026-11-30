@@ -45,11 +45,12 @@ namespace Pathologic2StutterReduction
 
         internal static ConfigEntry<bool> BindTextures(ConfigFile cfg)
         {
-            return cfg.Bind("City", "PreloadCityTextures", true,
+            return cfg.Bind("City", "PreloadCityTextures", false,
                 "Load every texture of the city (all outdoor scenes, not interiors) in the main menu and keep it in memory at full " +
                 "resolution for the whole session; streamed mipmaps are switched off while this is on. The first minutes of a " +
                 "session hitch more because every new district brings textures the session has not used yet. Needs several GB of " +
-                "video and system memory. Takes effect at the next game start; the main menu is busy for a while after it appears.");
+                "video and system memory. Off by default: in test walks it made no measurable difference (the render hitches of the " +
+                "first minutes came from a hardware monitor polling the graphics card). Takes effect at the next game start.");
         }
 
         internal static ConfigEntry<bool> BindShaders(ConfigFile cfg)
