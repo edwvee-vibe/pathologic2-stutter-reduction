@@ -1,5 +1,5 @@
 // BepInEx 5 preloader patcher: runs at every game start, before the first scene loads, and puts the game's sound files
-// into the state set in the config (short sounds in memory, or the original). Patches no assemblies: TargetDLLs is empty.
+// into the state set in the config (short and long sounds in memory, or the original). Patches no assemblies: TargetDLLs is empty.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -29,12 +29,14 @@ namespace Pathologic2StutterReduction
                 ConfigFile cfg = new ConfigFile(Path.Combine(Paths.ConfigPath, Settings.FileName), true);
                 ConfigEntry<bool> enabled = Settings.BindSoundsInMemory(cfg);
                 ConfigEntry<float> maxSeconds = Settings.BindMaxSeconds(cfg);
+                ConfigEntry<bool> longSounds = Settings.BindLongSoundsInMemory(cfg);
                 string dataDir = Path.GetDirectoryName(Paths.ManagedPath); // Pathologic_Data
                 // The decompressed-on-load sounds are always put back to the original (an option of a 1.1.0 test build moved
                 // them to background loading); the plugin preloads them instead.
-                AudioResult r = AudioCore.Run(dataDir, enabled.Value, maxSeconds.Value, false, s => log.LogInfo(s), s => log.LogWarning(s));
+                AudioResult r = AudioCore.Run(dataDir, enabled.Value, maxSeconds.Value, longSounds.Value, s => log.LogInfo(s), s => log.LogWarning(s));
                 log.LogMessage("Pathologic 2 Stutter Reduction " + Version + ": short sounds in memory " + (enabled.Value ? "on" : "off") +
-                               " (up to " + maxSeconds.Value + " s); game files: " + r);
+                               " (up to " + maxSeconds.Value + " s), long sounds in memory " + (longSounds.Value ? "on" : "off") +
+                               "; game files: " + r);
             }
             catch (Exception e)
             {

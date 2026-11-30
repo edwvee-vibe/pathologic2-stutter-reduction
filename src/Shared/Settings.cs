@@ -16,15 +16,26 @@ namespace Pathologic2StutterReduction
                 "made most of the short hitches while walking, especially in infected districts. true: sounds up to MaxSeconds are " +
                 "kept in memory (compressed) and loaded in the background. false: the original game files.\n" +
                 "Applied to the game files at the next game start (Pathologic_Data\\resources.assets and 22 sharedassets*.assets, " +
-                "2 bytes per sound). Set to false and start the game once before removing the mod.");
+                "2 bytes per sound). Set this and LongSoundsInMemory to false and start the game once before removing the mod.");
         }
 
         public static ConfigEntry<float> BindMaxSeconds(ConfigFile cfg)
         {
             return cfg.Bind("Sounds", "MaxSeconds", 60f, new ConfigDescription(
-                "Sounds up to this long are kept in memory; longer ones (music, long ambiences) stay streamed. 60 s: 3454 sounds, " +
-                "378 MB compressed if all were loaded at once (only the ones in use are). Applied at the next game start.",
+                "Where ShortSoundsInMemory ends and LongSoundsInMemory begins. 60 s: 3454 short sounds, 378 MB compressed if all " +
+                "were loaded at once (only the ones in use are). Applied at the next game start.",
                 new AcceptableValueRange<float>(1f, 600f)));
+        }
+
+        public static ConfigEntry<bool> BindLongSoundsInMemory(ConfigFile cfg)
+        {
+            return cfg.Bind("Sounds", "LongSoundsInMemory", true,
+                "Sounds longer than MaxSeconds: district music and long ambiences (83 sounds, 20 s to 7 min). Starting such a " +
+                "streamed track took 3-15 ms on the main thread, often about 13 ms, each time the music of a district changed; " +
+                "from memory, about 1 ms. true: kept in memory (compressed) and loaded in the background when their scene loads, " +
+                "a few MB to 21 MB each (585 MB if all were loaded at once; only the ones in use are). false: streamed, as in the " +
+                "game. Applied to the game files at the next game start. Set both this and ShortSoundsInMemory to false and " +
+                "start the game once before removing the mod.");
         }
 
         public static ConfigEntry<bool> BindPreload(ConfigFile cfg)

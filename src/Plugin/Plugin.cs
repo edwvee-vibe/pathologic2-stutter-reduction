@@ -20,12 +20,14 @@ namespace Pathologic2StutterReduction
         {
             ConfigEntry<bool> sounds = Settings.BindSoundsInMemory(Config);
             ConfigEntry<float> maxSeconds = Settings.BindMaxSeconds(Config);
+            ConfigEntry<bool> longSounds = Settings.BindLongSoundsInMemory(Config);
             ConfigEntry<bool> preload = Settings.BindPreload(Config);
             FlockCache.Enabled = Settings.BindFlockCache(Config);
             FlockCache.Enabled.SettingChanged += (s, e) => FlockCache.Refresh(Logger);
             FlockCache.Refresh(Logger);
             Logger.LogInfo($"Pathologic 2 Stutter Reduction {Version}: birds' flock controller remembered: {FlockCache.Enabled.Value}; " +
-                           $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s; set by the preloader at game start)");
+                           $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s), long sounds in memory: {longSounds.Value} " +
+                           "(set by the preloader at game start)");
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
             if (preload.Value)
             {

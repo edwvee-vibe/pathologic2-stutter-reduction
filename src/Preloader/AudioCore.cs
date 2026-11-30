@@ -2,8 +2,9 @@
 //
 // Pathologic 2 streams almost all of its sounds from disk (AudioClip load type "Streaming"), even half-second ones, and
 // preloads them when a scene appears. Starting, preparing and stopping those streams happens on the main thread and made
-// most of the short hitches while walking. This switches the streamed clips up to a length to "Compressed In Memory" and
-// lets their data load in the background; with enable = false it writes the original bytes back.
+// most of the short hitches while walking; starting a streamed music track of a district took up to ~13 ms. This switches
+// the streamed clips (short ones and, separately, long ones) to "Compressed In Memory" and lets their data load in the
+// background; with both off it writes the original bytes back.
 //
 // The data resource (made by build.ps1 from data/streaming-clips.json) lists every streamed clip of a game version: file,
 // offset of its name, offsets of the load type and the "load in background" byte, the original value of that byte and
@@ -29,11 +30,12 @@ namespace Pathologic2StutterReduction
     public sealed class AudioResult
     {
         public string State = "unknown";  // "on", "off", "partly", "unknown", "in use"
-        public int InMemory, Streaming, DecompressedInBackground, Changed;
+        public int InMemory, LongInMemory, Streaming, DecompressedInBackground, Changed;
         public override string ToString()
         {
-            return State + " (" + InMemory + " clips in memory, " + Streaming + " streamed, " + DecompressedInBackground +
-                   " decompressed-on-load clips loaded in the background, " + Changed + " changed now)";
+            return State + " (" + InMemory + " clips in memory, " + LongInMemory + " of them longer than MaxSeconds, " + Streaming +
+                   " streamed, " + DecompressedInBackground + " decompressed-on-load clips loaded in the background, " + Changed +
+                   " changed now)";
         }
     }
 
@@ -83,11 +85,14 @@ namespace Pathologic2StutterReduction
         }
 
         /// <summary>
-        /// enable = true: streamed clips up to maxSeconds in memory (longer ones streamed, as in the game); false: original.
-        /// decompressedInBackground = true: the clips decompressed on load also load in the background; false: original.
+        /// shortInMemory = true: streamed clips up to maxSeconds in memory; longInMemory = true: the longer ones (music, long
+        /// ambiences) too. Otherwise a clip stays streamed, as in the game. Both false: the original files. The clips
+        /// decompressed on load always get their original bytes back (a 1.1.0 test build loaded them in the background).
         /// dataDir is Pathologic_Data. Writes only bytes that differ, and only after every clip of every file matched.
+        /// (The 4th parameter was "decompressedInBackground" up to 1.1.0 test builds and always false; false still means
+        /// "original" for it, so an older install.ps1 restores the original files with this DLL too.)
         /// </summary>
-        public static AudioResult Run(string dataDir, bool enable, double maxSeconds, bool decompressedInBackground,
+        public static AudioResult Run(string dataDir, bool shortInMemory, double maxSeconds, bool longInMemory,
             Action<string> info, Action<string> warn)
         {
             Load();
@@ -154,8 +159,8 @@ namespace Pathologic2StutterReduction
                     bool written = false;
                     foreach (AudioClipEntry c in kv.Value)
                     {
-                        bool memory = !c.Decompressed && enable && c.Seconds <= maxSeconds;
-                        bool background = c.Decompressed ? decompressedInBackground : memory;
+                        bool memory = !c.Decompressed && (c.Seconds <= maxSeconds ? shortInMemory : longInMemory);
+                        bool background = !c.Decompressed && memory;
                         byte lt = c.Decompressed ? Decompress : memory ? InMemory : Streaming;
                         byte bg = background ? (byte)1 : c.Background;
                         bool changed = false;
@@ -171,6 +176,7 @@ namespace Pathologic2StutterReduction
                 }
                 // Count again after writing (simple and exact).
                 result.InMemory = 0;
+                result.LongInMemory = 0;
                 result.Streaming = 0;
                 foreach (var kv in byFile)
                 {
@@ -181,7 +187,11 @@ namespace Pathologic2StutterReduction
                         {
                             if (ReadByte(fs, c.BackgroundOffset) == 1 && c.Background == 0) result.DecompressedInBackground++;
                         }
-                        else if (ReadByte(fs, c.LoadTypeOffset) == InMemory) result.InMemory++;
+                        else if (ReadByte(fs, c.LoadTypeOffset) == InMemory)
+                        {
+                            result.InMemory++;
+                            if (c.Seconds > maxSeconds) result.LongInMemory++;
+                        }
                         else result.Streaming++;
                     }
                 }
