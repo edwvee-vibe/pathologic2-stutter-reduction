@@ -32,7 +32,7 @@ namespace Pathologic2StutterReduction
     /// </summary>
     internal static class CityPreloader
     {
-        internal static ConfigEntry<bool> Textures, Sounds;
+        internal static ConfigEntry<bool> Textures, Sounds, Shaders;
         internal static bool Running;
 
         private const int InFlight = 4;
@@ -50,6 +50,16 @@ namespace Pathologic2StutterReduction
                 "resolution for the whole session; streamed mipmaps are switched off while this is on. The first minutes of a " +
                 "session hitch more because every new district brings textures the session has not used yet. Needs several GB of " +
                 "video and system memory. Takes effect at the next game start; the main menu is busy for a while after it appears.");
+        }
+
+        internal static ConfigEntry<bool> BindShaders(ConfigFile cfg)
+        {
+            return cfg.Bind("City", "WarmUpShaders", true,
+                "While the city scenes are loaded in the main menu, prepare every variant of their shaders for the graphics card " +
+                "(Shader.WarmupAllShaders) and keep the shaders loaded for the whole session. Unity does this work again in every " +
+                "session the first time a shader variant is drawn, which the graphics driver's shader cache does not cover; in a " +
+                "walk the render hitches of the first minutes came with the first appearances of new shader variants. The city " +
+                "scenes are loaded for this even if PreloadCityTextures and PreloadAllSounds are off. Takes effect at the next game start.");
         }
 
         internal static ConfigEntry<bool> BindSounds(ConfigFile cfg)
@@ -93,7 +103,7 @@ namespace Pathologic2StutterReduction
 
         internal static IEnumerator Run(ManualLogSource log)
         {
-            if (!Textures.Value && !Sounds.Value) yield break;
+            if (!Textures.Value && !Sounds.Value && !Shaders.Value) yield break;
             List<string> paths = CityScenes();
             Running = true;
             var total = Stopwatch.StartNew();
@@ -110,7 +120,7 @@ namespace Pathologic2StutterReduction
                 SceneController.Disabled = true; // the game's own scene loads wait (it checks CanLoad)
                 Application.backgroundLoadingPriority = ThreadPriority.High;
                 if (Textures.Value) QualitySettings.streamingMipmapsActive = false;
-                log.LogInfo($"City preload: {paths.Count} city scenes, textures {Textures.Value}, sounds {Sounds.Value}...");
+                log.LogInfo($"City preload: {paths.Count} city scenes, textures {Textures.Value}, sounds {Sounds.Value}, shaders {Shaders.Value}...");
 
                 if (Sounds.Value)
                 {
@@ -161,7 +171,26 @@ namespace Pathologic2StutterReduction
             double loadSeconds = total.Elapsed.TotalSeconds;
 
             // Keep what was asked for; everything else the scenes brought (meshes, materials...) is freed below.
-            int textures = 0, sounds = 0, streamed = 0;
+            int textures = 0, sounds = 0, streamed = 0, shaders = 0;
+            double warmMs = 0;
+            if (Shaders.Value)
+            {
+                // Kept so that the prepared variants are not freed with the shader by a memory cleanup.
+                foreach (Shader sh in Resources.FindObjectsOfTypeAll<Shader>())
+                {
+                    if (sh != null && Hold(sh)) shaders++;
+                }
+                var warm = Stopwatch.StartNew();
+                try
+                {
+                    Shader.WarmupAllShaders();
+                }
+                catch (Exception e)
+                {
+                    log.LogWarning("City preload: warming up the shaders failed: " + e.Message);
+                }
+                warmMs = warm.Elapsed.TotalMilliseconds;
+            }
             if (Textures.Value)
             {
                 foreach (Texture t in Resources.FindObjectsOfTypeAll<Texture>())
@@ -187,7 +216,7 @@ namespace Pathologic2StutterReduction
             long memAfter = Profiler.GetTotalAllocatedMemoryLong();
             log.LogInfo($"City preload: {scenesDone} of {paths.Count} scenes loaded and unloaded in {loadSeconds:0.0} s; kept " +
                         $"{textures} textures (texture memory {texBefore / 1048576} -> {Texture.currentTextureMemory / 1048576} MB) and {sounds} sounds ({resourcesSounds} loaded from the " +
-                        $"resources, {streamed} still streamed from disk); Unity memory {memBefore / 1048576} -> {memAfter / 1048576} MB; " +
+                        $"resources, {streamed} still streamed from disk), {shaders} shaders kept" + (Shaders.Value ? $" and warmed up in {warmMs:0} ms" : "") + $"; Unity memory {memBefore / 1048576} -> {memAfter / 1048576} MB; " +
                         $"{errors} errors or exceptions logged by the scenes meanwhile; {objectsLeft} game objects more than before");
         }
 
