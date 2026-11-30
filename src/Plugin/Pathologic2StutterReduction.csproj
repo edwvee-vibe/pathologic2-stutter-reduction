@@ -34,6 +34,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\Settings.cs" Link="Settings.cs" />
+    <EmbeddedResource Include="$(MSBuildProjectDirectory)\..\..\obj\preload.txt" LogicalName="preload.txt" />
   </ItemGroup>
 
 </Project>

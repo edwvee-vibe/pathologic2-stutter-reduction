@@ -29,12 +29,12 @@ namespace Pathologic2StutterReduction
                 ConfigFile cfg = new ConfigFile(Path.Combine(Paths.ConfigPath, Settings.FileName), true);
                 ConfigEntry<bool> enabled = Settings.BindSoundsInMemory(cfg);
                 ConfigEntry<float> maxSeconds = Settings.BindMaxSeconds(cfg);
-                ConfigEntry<bool> decompressed = Settings.BindDecompressedInBackground(cfg);
                 string dataDir = Path.GetDirectoryName(Paths.ManagedPath); // Pathologic_Data
-                AudioResult r = AudioCore.Run(dataDir, enabled.Value, maxSeconds.Value, decompressed.Value, s => log.LogInfo(s), s => log.LogWarning(s));
+                // The decompressed-on-load sounds are always put back to the original (an option of a 1.1.0 test build moved
+                // them to background loading); the plugin preloads them instead.
+                AudioResult r = AudioCore.Run(dataDir, enabled.Value, maxSeconds.Value, false, s => log.LogInfo(s), s => log.LogWarning(s));
                 log.LogMessage("Pathologic 2 Stutter Reduction " + Version + ": short sounds in memory " + (enabled.Value ? "on" : "off") +
-                               " (up to " + maxSeconds.Value + " s), decompressed sounds in the background " + (decompressed.Value ? "on" : "off") +
-                               "; game files: " + r);
+                               " (up to " + maxSeconds.Value + " s); game files: " + r);
             }
             catch (Exception e)
             {

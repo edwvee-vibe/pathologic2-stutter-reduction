@@ -20,13 +20,17 @@ namespace Pathologic2StutterReduction
         {
             ConfigEntry<bool> sounds = Settings.BindSoundsInMemory(Config);
             ConfigEntry<float> maxSeconds = Settings.BindMaxSeconds(Config);
-            Settings.BindDecompressedInBackground(Config);
+            ConfigEntry<bool> preload = Settings.BindPreload(Config);
             FlockCache.Enabled = Settings.BindFlockCache(Config);
             FlockCache.Enabled.SettingChanged += (s, e) => FlockCache.Refresh(Logger);
             FlockCache.Refresh(Logger);
             Logger.LogInfo($"Pathologic 2 Stutter Reduction {Version}: birds' flock controller remembered: {FlockCache.Enabled.Value}; " +
                            $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s; set by the preloader at game start)");
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
+            if (preload.Value)
+            {
+                StartCoroutine(SoundPreloader.Run(Logger));
+            }
         }
 
         /// <summary>
@@ -42,6 +46,10 @@ namespace Pathologic2StutterReduction
             UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnSceneLoaded;
             try
             {
+                if (SoundPreloader.Done)
+                {
+                    SoundPreloader.Pin(); // also the ones that came with the first world scene
+                }
                 int streamed = 0, inMemory = 0, decompressed = 0, shortStreamed = 0, decompressedBackground = 0;
                 foreach (AudioClip c in Resources.FindObjectsOfTypeAll<AudioClip>())
                 {

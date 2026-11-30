@@ -48,6 +48,14 @@ In this game version the landing itself is switched off (the landing spots' meth
 this way is not even used for anything you can see. The mod finds a flock controller once, remembers it and fills the
 field in just before the game's own start-up code runs, so the game skips its search. The birds behave the same.
 
+### 3. Short sounds decompressed once, in the main menu
+Another 724 short sounds (footsteps, inventory and interface sounds, quest sounds) are "decompressed on load": when the
+NPC or object that uses them loads, the game unpacks them into memory on the main thread, in that frame, and again
+after each of the game's memory cleanups has thrown them out. The mod loads them in the main menu right after the game
+starts (a little every frame, about 4 seconds) and keeps them in memory for the whole session, so the game finds them
+ready. This costs about 100 MB of memory (measured: +106 MB for the whole game process after loading a save). The game
+files are not changed for this.
+
 ## Measurements
 Recorded with a frame-time recorder: about half of the walk through healthy districts, half through infected ones,
 running at the same speed. Frames when the map, inventory or a dialog opens are left out.
@@ -80,6 +88,7 @@ measured.
 ## Settings
 `BepInEx\config\pathologic2.stutterreduction.cfg`:
 - `[Sounds] ShortSoundsInMemory` (true) and `MaxSeconds` (60): applied to the game files at the next game start.
+- `[Sounds] PreloadDecompressedSounds` (true): the sounds of part 3; takes effect at the next game start.
 - `[Birds] RememberFlockController` (true).
 
 ## Disable or uninstall

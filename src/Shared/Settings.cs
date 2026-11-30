@@ -27,12 +27,13 @@ namespace Pathologic2StutterReduction
                 new AcceptableValueRange<float>(1f, 600f)));
         }
 
-        public static ConfigEntry<bool> BindDecompressedInBackground(ConfigFile cfg)
+        public static ConfigEntry<bool> BindPreload(ConfigFile cfg)
         {
-            return cfg.Bind("Sounds", "DecompressedInBackground", false,
-                "Experiment. 724 short sounds (footsteps and the like) are decompressed when their scene or object loads, on the " +
-                "main thread. true: they load in the background instead. A sound played right after loading may start a moment " +
-                "late the first time. Applied at the next game start; false writes the original bytes back.");
+            return cfg.Bind("Sounds", "PreloadDecompressedSounds", true,
+                "724 short sounds (footsteps, inventory and interface sounds, quest sounds) are decompressed on the main thread when " +
+                "the object that uses them loads, and again after the game's memory cleanups. true: they are loaded and " +
+                "decompressed once in the main menu and kept in memory for the whole session (about 120-170 MB). The game files " +
+                "are not changed. Takes effect at the next game start.");
         }
 
         public static ConfigEntry<bool> BindFlockCache(ConfigFile cfg)

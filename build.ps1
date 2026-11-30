@@ -47,6 +47,14 @@ try {
 }
 "Sound data: $($data.clips.Count) streamed and $(@($data.decompress).Count) decompressed-on-load clips of game $($data.gameVersion)"
 
+# Preload list for the plugin (tools\build-preload-data.py): "R<TAB>resource path" and "P<TAB>sound name to keep loaded".
+if (-not $data.preload) { throw "No 'preload' section in $json; run tools\build-preload-data.py" }
+$pl = New-Object System.Text.StringBuilder
+foreach ($p in $data.preload.resources) { [void]$pl.Append("R`t$p`n") }
+foreach ($n in $data.preload.pin) { [void]$pl.Append("P`t$n`n") }
+[IO.File]::WriteAllText((Join-Path $obj 'preload.txt'), $pl.ToString(), (New-Object Text.UTF8Encoding($false)))
+"Preload list: $(@($data.preload.resources).Count) resources, $(@($data.preload.pin).Count) sound names"
+
 foreach ($proj in @('src\Plugin\Pathologic2StutterReduction.csproj', 'src\Preloader\Pathologic2StutterReduction.Preloader.csproj')) {
     & dotnet build (Join-Path $root $proj) -c Release -nologo "-p:GameDir=$GameDir" "-p:OutDir=$root\bin\Release\"
     if ($LASTEXITCODE -ne 0) { throw "Build failed: $proj" }
