@@ -1,0 +1,244 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using AssetDatabases;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.Profiling;
+using UnityEngine.SceneManagement;
+
+namespace Pathologic2StutterReduction
+{
+    /// <summary>
+    /// The first minutes of a session hitch more: textures, sounds and shaders the session has not used yet arrive with
+    /// every new district (about 1.7 GB of new textures in the first 4 minutes of a walk, almost none later). This loads
+    /// them all up front, in the main menu, and keeps references so they stay in memory for the whole session (the game's
+    /// memory cleanups unload only what nothing references). When the game later loads a district, Unity finds its textures
+    /// and sounds already loaded.
+    ///
+    /// How: every city scene of the build (districts, their add-ons, house outsides, rocks, sound scenes; not interiors) is
+    /// loaded additively, one after another at high priority. In the scene's sceneLoaded callback, before any of its scripts
+    /// get Start or Update, all its root objects are deactivated, then the scene is unloaded. The game's scene controller does
+    /// not see these scenes (it would otherwise keep them in its list of loaded scenes), and the game's own scene loading
+    /// waits until the preload is over. What the scene brought stays in memory until the end: textures and sounds are kept,
+    /// the rest (meshes, materials) is freed with Resources.UnloadUnusedAssets.
+    ///
+    /// Textures: streamed mipmaps are switched off while this is on (QualitySettings.streamingMipmapsActive, also after the
+    /// game applies its graphics settings), so textures are loaded and kept at full resolution instead of only the mip
+    /// levels the camera needed so far.
+    /// </summary>
+    internal static class CityPreloader
+    {
+        internal static ConfigEntry<bool> Textures, Sounds;
+        internal static bool Running;
+
+        private const int InFlight = 4;
+        private static readonly HashSet<string> ours = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly List<UnityEngine.Object> held = new List<UnityEngine.Object>();
+        private static readonly HashSet<int> heldIds = new HashSet<int>();
+        private static int errors, scenesDone;
+        private static readonly List<AsyncOperation> unloads = new List<AsyncOperation>();
+        private static Harmony harmony;
+
+        internal static ConfigEntry<bool> BindTextures(ConfigFile cfg)
+        {
+            return cfg.Bind("City", "PreloadCityTextures", true,
+                "Load every texture of the city (all outdoor scenes, not interiors) in the main menu and keep it in memory at full " +
+                "resolution for the whole session; streamed mipmaps are switched off while this is on. The first minutes of a " +
+                "session hitch more because every new district brings textures the session has not used yet. Needs several GB of " +
+                "video and system memory. Takes effect at the next game start; the main menu is busy for a while after it appears.");
+        }
+
+        internal static ConfigEntry<bool> BindSounds(ConfigFile cfg)
+        {
+            return cfg.Bind("City", "PreloadAllSounds", true,
+                "Load every sound of the game (resources and all city scenes) in the main menu and keep it in memory for the " +
+                "whole session. Sounds still streamed from disk (see [Sounds]) are only referenced. Takes effect at the next game start.");
+        }
+
+        internal static void Patch(ManualLogSource log)
+        {
+            try
+            {
+                harmony = harmony ?? new Harmony(Settings.Guid + ".city");
+                harmony.Patch(AccessTools.Method(typeof(SceneController), "OnSceneLoaded"),
+                    prefix: new HarmonyMethod(typeof(CityPreloader), nameof(SceneControllerPrefix)));
+                if (Textures.Value)
+                {
+                    harmony.Patch(AccessTools.Method(typeof(GraphicsSettingsApplier), "ApplyQualitySettings"),
+                        postfix: new HarmonyMethod(typeof(CityPreloader), nameof(QualityPostfix)));
+                }
+            }
+            catch (Exception e)
+            {
+                log.LogError("City preload: patching failed: " + e);
+                throw;
+            }
+        }
+
+        // The game's scene controller keeps every loaded scene in a list until one of its own requests asks for it; ours
+        // must not get there.
+        private static bool SceneControllerPrefix(Scene scene)
+        {
+            return !ours.Contains(scene.path);
+        }
+
+        private static void QualityPostfix()
+        {
+            if (Textures.Value) QualitySettings.streamingMipmapsActive = false;
+        }
+
+        internal static IEnumerator Run(ManualLogSource log)
+        {
+            if (!Textures.Value && !Sounds.Value) yield break;
+            List<string> paths = CityScenes();
+            Running = true;
+            var total = Stopwatch.StartNew();
+            ThreadPriority priority = Application.backgroundLoadingPriority;
+            bool controllerWasDisabled = SceneController.Disabled;
+            long memBefore = Profiler.GetTotalAllocatedMemoryLong();
+            ulong texBefore = Texture.currentTextureMemory;
+            int objectsBefore = UnityEngine.Object.FindObjectsOfType<GameObject>(true).Length;
+            Application.logMessageReceived += OnLog;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            int resourcesSounds = 0;
+            try
+            {
+                SceneController.Disabled = true; // the game's own scene loads wait (it checks CanLoad)
+                Application.backgroundLoadingPriority = ThreadPriority.High;
+                if (Textures.Value) QualitySettings.streamingMipmapsActive = false;
+                log.LogInfo($"City preload: {paths.Count} city scenes, textures {Textures.Value}, sounds {Sounds.Value}...");
+
+                if (Sounds.Value)
+                {
+                    UnityEngine.Object[] clips = null;
+                    try
+                    {
+                        clips = Resources.LoadAll("", typeof(AudioClip));
+                    }
+                    catch (Exception e)
+                    {
+                        log.LogWarning("City preload: loading the sounds of the resources failed: " + e.Message);
+                    }
+                    resourcesSounds = clips?.Length ?? 0;
+                }
+
+                var pending = new Queue<string>(paths);
+                var loads = new List<AsyncOperation>();
+                while (pending.Count > 0 || loads.Count > 0)
+                {
+                    loads.RemoveAll(op => op == null || op.isDone);
+                    while (pending.Count > 0 && loads.Count < InFlight)
+                    {
+                        string path = pending.Dequeue();
+                        ours.Add(path);
+                        AsyncOperation op = null;
+                        try
+                        {
+                            op = SceneManager.LoadSceneAsync(path, LoadSceneMode.Additive);
+                        }
+                        catch (Exception e)
+                        {
+                            log.LogWarning("City preload: " + path + ": " + e.Message);
+                        }
+                        if (op != null) loads.Add(op);
+                    }
+                    yield return null;
+                }
+                while (unloads.Exists(op => op != null && !op.isDone)) yield return null;
+                unloads.Clear();
+            }
+            finally
+            {
+                SceneManager.sceneLoaded -= OnSceneLoaded;
+                Application.backgroundLoadingPriority = priority;
+                SceneController.Disabled = controllerWasDisabled;
+                Running = false;
+            }
+            double loadSeconds = total.Elapsed.TotalSeconds;
+
+            // Keep what was asked for; everything else the scenes brought (meshes, materials...) is freed below.
+            int textures = 0, sounds = 0, streamed = 0;
+            if (Textures.Value)
+            {
+                foreach (Texture t in Resources.FindObjectsOfTypeAll<Texture>())
+                {
+                    if (t == null || t is RenderTexture || (t.hideFlags & HideFlags.DontSave) != 0) continue;
+                    if (Hold(t)) textures++;
+                }
+            }
+            if (Sounds.Value)
+            {
+                foreach (AudioClip c in Resources.FindObjectsOfTypeAll<AudioClip>())
+                {
+                    if (c == null) continue;
+                    if (c.loadType == AudioClipLoadType.Streaming) streamed++;
+                    else if (c.loadState == AudioDataLoadState.Unloaded) c.LoadAudioData();
+                    if (Hold(c)) sounds++;
+                }
+            }
+            yield return Resources.UnloadUnusedAssets();
+            Application.logMessageReceived -= OnLog;
+            ours.Clear();
+            int objectsLeft = UnityEngine.Object.FindObjectsOfType<GameObject>(true).Length - objectsBefore;
+            long memAfter = Profiler.GetTotalAllocatedMemoryLong();
+            log.LogInfo($"City preload: {scenesDone} of {paths.Count} scenes loaded and unloaded in {loadSeconds:0.0} s; kept " +
+                        $"{textures} textures (texture memory {texBefore / 1048576} -> {Texture.currentTextureMemory / 1048576} MB) and {sounds} sounds ({resourcesSounds} loaded from the " +
+                        $"resources, {streamed} still streamed from disk); Unity memory {memBefore / 1048576} -> {memAfter / 1048576} MB; " +
+                        $"{errors} errors or exceptions logged by the scenes meanwhile; {objectsLeft} game objects more than before");
+        }
+
+        private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
+        {
+            if (!ours.Contains(scene.path)) return;
+            try
+            {
+                // Before Start/Update of anything in it: switch it all off, then unload.
+                foreach (GameObject root in scene.GetRootGameObjects())
+                {
+                    root.SetActive(false);
+                }
+            }
+            catch (Exception)
+            {
+                errors++;
+            }
+            scenesDone++;
+            AsyncOperation op = SceneManager.UnloadSceneAsync(scene);
+            if (op != null) unloads.Add(op);
+        }
+
+        private static void OnLog(string condition, string stackTrace, LogType type)
+        {
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) errors++;
+        }
+
+        private static bool Hold(UnityEngine.Object o)
+        {
+            if (!heldIds.Add(o.GetInstanceID())) return false;
+            held.Add(o);
+            return true;
+        }
+
+        /// <summary>The outdoor scenes of the city and the steppe in the build (not interiors, not the game's own scenes).</summary>
+        private static List<string> CityScenes()
+        {
+            var list = new List<string>();
+            int n = SceneManager.sceneCountInBuildSettings;
+            for (int i = 0; i < n; i++)
+            {
+                string path = SceneUtility.GetScenePathByBuildIndex(i);
+                if (string.IsNullOrEmpty(path)) continue;
+                if (path.IndexOf("/Scenes/Pathologic/", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                string name = System.IO.Path.GetFileNameWithoutExtension(path);
+                if (path.IndexOf("/Indoor", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Indoor", StringComparison.OrdinalIgnoreCase) >= 0) continue;
+                list.Add(path);
+            }
+            return list;
+        }
+    }
+}

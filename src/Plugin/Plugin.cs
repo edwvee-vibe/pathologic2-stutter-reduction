@@ -22,6 +22,8 @@ namespace Pathologic2StutterReduction
             ConfigEntry<float> maxSeconds = Settings.BindMaxSeconds(Config);
             ConfigEntry<bool> longSounds = Settings.BindLongSoundsInMemory(Config);
             ConfigEntry<bool> preload = Settings.BindPreload(Config);
+            CityPreloader.Textures = CityPreloader.BindTextures(Config);
+            CityPreloader.Sounds = CityPreloader.BindSounds(Config);
             FlockCache.Enabled = Settings.BindFlockCache(Config);
             FlockCache.Enabled.SettingChanged += (s, e) => FlockCache.Refresh(Logger);
             FlockCache.Refresh(Logger);
@@ -29,10 +31,20 @@ namespace Pathologic2StutterReduction
                            $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s), long sounds in memory: {longSounds.Value} " +
                            "(set by the preloader at game start)");
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
-            if (preload.Value)
+            bool city = CityPreloader.Textures.Value || CityPreloader.Sounds.Value;
+            if (city)
             {
-                StartCoroutine(SoundPreloader.Run(Logger));
+                CityPreloader.Patch(Logger);
             }
+            StartCoroutine(Preload(preload.Value, city));
+        }
+
+        /// <summary>In the main menu: first the decompressed sounds, then the city (one after the other: the sound preload
+        /// ends with Resources.UnloadUnusedAssets, which would free what the city preload has loaded but not kept yet).</summary>
+        private System.Collections.IEnumerator Preload(bool sounds, bool city)
+        {
+            if (sounds) yield return SoundPreloader.Run(Logger);
+            if (city) yield return CityPreloader.Run(Logger);
         }
 
         /// <summary>
@@ -41,7 +53,7 @@ namespace Pathologic2StutterReduction
         /// </summary>
         private void OnSceneLoaded(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
         {
-            if (scene.path.IndexOf("/Scenes/Pathologic/", StringComparison.OrdinalIgnoreCase) < 0)
+            if (CityPreloader.Running || scene.path.IndexOf("/Scenes/Pathologic/", StringComparison.OrdinalIgnoreCase) < 0)
             {
                 return;
             }
