@@ -1,16 +1,17 @@
 # Stutter Reduction for Pathologic 2
 
 A BepInEx mod about the short stutters (hitches) you get while walking or running through the Town. It does not remove
-every stutter, but it removes most of them: with the two changes below, frames over 20 ms became about ten times rarer
-in my recordings.
+every stutter, but it removes most of them: in my recordings, frames over 20 ms became about ten times rarer, and frames
+over 33 ms went away while walking. It costs memory: about 3 GB of RAM and 1 GB of video memory with the default
+settings (see [Memory](#memory)).
 
 The stutters were noticeable on a Ryzen 7 9800X3D with a GeForce RTX 4080, at least with a mod that increases the draw
 distance (more houses and districts loaded around the player), and they went down a lot with this mod. The difference
 from the sounds is most noticeable in infected districts.
 
 > **Caution:** the mod changes how the game loads its sounds, and it was not tested across the whole game. Sounds were
-> only checked on a run through the Town on day 3. If a sound goes missing or starts late, set
-> `ShortSoundsInMemory = false` in the config (see [Disable or uninstall](#disable-or-uninstall)) and please report it.
+> only checked on runs through the Town on day 3. If a sound goes missing or starts late, set
+> `ShortSoundsInMemory = false` and `LongSoundsInMemory = false` in the config (see [Disable or uninstall](#disable-or-uninstall)) and please report it.
 > The mod also writes to the game files at every game start (see below); Steam's "Verify integrity of game files"
 > restores them.
 
@@ -23,8 +24,11 @@ and every scene preloads its sounds when it appears. In the recordings this was 
 about +10 ms on top of a normal frame, often several in a row, and more in infected districts.
 
 The mod switches the streamed sounds up to 60 seconds long (3454 clips) to "Compressed In Memory" and lets their data
-load in the background. Music and long ambiences (83 clips) stay streamed. Only the sounds in use are in memory, in
-compressed form (all 3454 together would be 378 MB).
+load in the background. Only the sounds in use are in memory, in compressed form (all 3454 together would be 378 MB).
+
+Music and long ambiences (83 clips, 20 s to 7 min) are a separate setting, also on by default. Starting a streamed music
+track took 3 to 15 ms on the main thread (often about 13 ms) every time the music of a district changed; from memory it
+takes about 1 ms. They are loaded in the background with the scene that uses them, a few MB to 21 MB each.
 
 This is done in the game files: at every game start, before the game loads them, the mod's preloader patcher sets
 2 bytes per sound in `Pathologic_Data\resources.assets` and 22 `sharedassets*.assets` files (file sizes stay the same).
@@ -53,24 +57,69 @@ Another 724 short sounds (footsteps, inventory and interface sounds, quest sound
 NPC or object that uses them loads, the game unpacks them into memory on the main thread, in that frame, and again
 after each of the game's memory cleanups has thrown them out. The mod loads them in the main menu right after the game
 starts (a little every frame, about 4 seconds) and keeps them in memory for the whole session, so the game finds them
-ready. This costs about 100 MB of memory (measured: +106 MB for the whole game process after loading a save). The game
-files are not changed for this.
+ready. This costs about 200 MB of memory. The game files are not changed for this.
+
+### 4. Preloading in the main menu
+After the main menu appears, the mod loads things the game would otherwise load for the first time in the middle of a
+walk, and keeps them for the whole session. The main menu is busy for about 10 to 20 seconds while this runs; loading a
+save in the meantime simply waits for it. None of this changes the game files.
+- **All sounds** (`PreloadAllSounds`): every sound of the game's resources and of all 503 outdoor scenes of the Town
+  (districts, houses' outsides, rocks, sound scenes; not interiors). To get at a scene's sounds, the mod loads the scene,
+  switches all of it off before any of its scripts run, and unloads it again; the game's own scene loading waits
+  meanwhile and never sees these scenes.
+- **Shader warm-up** (`WarmUpShaders`): while those scenes are loaded, every variant of their shaders is prepared for
+  the graphics card, and the shaders are kept. Unity does this again in every session; the graphics driver's shader
+  cache does not cover it.
+- **Street NPC textures** (`PreloadNpcTextures`): about 200 prefabs of city people, children, soldiers, animals and the
+  plague cloud are loaded from the game's resources, their textures are kept at full resolution, the prefabs themselves
+  are let go.
+- **City textures** (`PreloadCityTextures`, **off by default**): every texture of the Town at full resolution, with
+  texture streaming switched off. About 7 GB of video memory, and in my recordings it made no measurable difference;
+  left in for those who want to try it.
 
 ## Measurements
-Recorded with a frame-time recorder: about half of the walk through healthy districts, half through infected ones,
-running at the same speed. Frames when the map, inventory or a dialog opens are left out.
+Recorded with a frame-time recorder, running through the Town at the same speed (about 5 to 9 minutes each). Frames
+when the map, inventory or a dialog opens are left out, and so are the first 5 seconds of each recording.
 
-| Per minute of walking | Before | With the mod |
+| Per minute of walking | Before | 1.0 (parts 1-3) | 1.1 (all default settings) |
+|---|---|---|---|
+| Stutters (a frame twice as long as usual and 8+ ms longer) | 25 | 3.5 | 2.5 |
+| of them in the sound update | 16.9 | 1.3 | 0 |
+| of them when a district appears | 5.5 | 0.7 | 0.9 |
+| Frames over 20 ms | 8.2 | 0.7 | 0.9 |
+| Frames over 33 ms | 2.9 | 0.2 | 0 |
+| Worst frame | 50 ms | 46 ms | 24 ms |
+
+A normal frame was about 6 to 7 ms (around 150 fps). The routes were similar but not identical: the 1.1 one went through
+more crowded districts, which is why its frames over 20 ms are not lower than 1.0's; the worst frame and the frames over
+33 ms are the clearer difference. What is left is mostly a district or a house appearing (Unity creating thousands of
+objects) and an occasional heavy NPC spawn.
+
+> **Hardware monitors:** MSI Afterburner's hardware polling (GPU temperature, clocks, power, once a second by default)
+> caused its own hitch at the same moment of every second in my recordings: about half of the remaining frames over
+> 20 ms. If you watch a frame-time graph, RivaTuner Statistics Server alone draws it without polling; in Afterburner
+> you can raise the hardware polling period (Settings, Monitoring) to 5000 ms.
+
+## Memory
+Measured as the Task Manager shows it: "Memory" of the game process (private working set) and its dedicated GPU memory,
+30 seconds after loading the same save (indoors, with four districts loaded around). Each line is the difference to the
+mod switched off. The numbers are rounded: the same configuration measured twice differed by about 20 MB, but how long
+the game stays in the main menu changes its own memory use a lot.
+
+| Setting | RAM | Video memory |
 |---|---|---|
-| Stutters (a frame twice as long as usual and 8+ ms longer) | 25 | 3.5 |
-| of them in the sound update | 16.5 | 1.2 |
-| of them when a district appears | 5.6 | 0.7 |
-| Frames over 20 ms | 8.2 | 0.7 |
-| Frames over 33 ms | 2.8 | 0.2 |
-| Frame when a district appears (typical / worst) | 28.6 / 50 ms | 12.4 / 23 ms |
+| `ShortSoundsInMemory` | +20 MB (more in sound-rich places) | 0 |
+| `LongSoundsInMemory` | +30 MB (the music of the districts around) | 0 |
+| `PreloadDecompressedSounds` | +190 MB | 0 |
+| `PreloadAllSounds` with the two sound settings above on | +1.7 GB | 0 |
+| `WarmUpShaders` | up to +0.85 GB (mostly shared with `PreloadAllSounds`: going through the Town's scenes) | 0 |
+| `PreloadNpcTextures` | +0.2 GB | +1 GB |
+| `RememberFlockController` | none | none |
+| **All of the above (default)** | **+3.1 GB** | **+1.1 GB** |
+| `PreloadCityTextures` (off by default) | +0.3 GB | +7 GB |
 
-A normal frame was about 6.5 ms (around 150 fps). The routes were similar but not identical; memory use was not
-measured.
+For comparison, without the mod the game used about 1.8 GB of RAM and 1.7 GB of video memory at this point, and its own
+use grows while you play (its memory cleanups run only now and then).
 
 ## Requirements
 - Pathologic 2, game version 2.1.31648 (the current Steam version). For another version the sound part does nothing
@@ -82,24 +131,32 @@ measured.
 2. Extract the archive into the game folder. You get `BepInEx\plugins\pathologic2-stutter-reduction\` and
    `BepInEx\patchers\pathologic2-stutter-reduction\`.
 3. Start the game. `BepInEx\LogOutput.log` shows a line like
-   `Pathologic 2 Stutter Reduction 1.0.1: short sounds in memory on (up to 60 s); game files: on (3454 clips in memory, ...)`.
-   After a save is loaded, `Sounds loaded now: ... streamed (0 of them up to 60 s)` shows that the change is in effect.
+   `Pathologic 2 Stutter Reduction 1.1.0: short sounds in memory on (up to 60 s), long sounds in memory on; game files: on (3537 clips in memory, ...)`.
+   After the main menu appears, `City preload: ...` lines show what was preloaded; after a save is loaded,
+   `Sounds loaded now: ... 0 streamed` shows that the sound change is in effect.
 
 ## Settings
 `BepInEx\config\pathologic2.stutterreduction.cfg`:
-- `[Sounds] ShortSoundsInMemory` (true) and `MaxSeconds` (60): applied to the game files at the next game start.
-- `[Sounds] PreloadDecompressedSounds` (true): the sounds of part 3; takes effect at the next game start.
+- `[Sounds] ShortSoundsInMemory` (true), `LongSoundsInMemory` (true) and `MaxSeconds` (60, where short ends and long
+  begins): applied to the game files at the next game start.
+- `[Sounds] PreloadDecompressedSounds` (true): the sounds of part 3.
+- `[City] PreloadAllSounds` (true), `WarmUpShaders` (true), `PreloadNpcTextures` (true), `PreloadCityTextures` (false):
+  part 4.
 - `[Birds] RememberFlockController` (true).
 
+Everything except the birds takes effect at the next game start.
+
 ## Disable or uninstall
-1. Set `ShortSoundsInMemory = false` and start the game once: the original sound bytes are written back.
+1. Set `ShortSoundsInMemory = false` and `LongSoundsInMemory = false` and start the game once: the original sound bytes
+   are written back.
 2. Delete both `pathologic2-stutter-reduction` folders (in `BepInEx\plugins` and `BepInEx\patchers`).
 
 Steam's "Verify integrity of game files" also restores the original files.
 
 ## Building
 `build.ps1` builds both DLLs and the release archive; the sound list (`data\streaming-clips.json`) comes from
-`tools\build-audio-data.py` (Python with UnityPy, reads the original game files only). `install.ps1` copies the DLLs into
+`tools\build-audio-data.py`, the preload lists (sounds, street NPCs) from `tools\build-preload-data.py` (Python with
+UnityPy; both read the original game files only). `install.ps1` copies the DLLs into
 the game; `install.ps1 -Uninstall` writes the original sound bytes back first, then removes them.
 
 ## License
