@@ -45,9 +45,24 @@ namespace Pathologic2StutterReduction
         /// ends with Resources.UnloadUnusedAssets, which would free what the city preload has loaded but not kept yet).</summary>
         private System.Collections.IEnumerator Preload(bool sounds, bool city)
         {
+            // Only once the main menu scene is there: the city preload pauses the game's own scene loading, and started
+            // during the game's start-up it kept the main menu from ever loading (black screen).
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (!UnityEngine.SceneManagement.SceneManager.GetSceneByName(MenuScene).isLoaded)
+            {
+                if (wait.Elapsed.TotalSeconds > 120)
+                {
+                    Logger.LogWarning($"Preload: the main menu scene ({MenuScene}) did not appear within 2 minutes; nothing preloaded");
+                    yield break;
+                }
+                yield return null;
+            }
+            for (int i = 0; i < 30; i++) yield return null; // let the menu settle
             if (sounds) yield return SoundPreloader.Run(Logger);
             if (city) yield return CityPreloader.Run(Logger);
         }
+
+        private const string MenuScene = "Main";
 
         /// <summary>
         /// Once, when the game world first loads: how the loaded sounds are actually loaded in this game session (to see in
