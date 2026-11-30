@@ -25,6 +25,7 @@ namespace Pathologic2StutterReduction
             CityPreloader.Textures = CityPreloader.BindTextures(Config);
             CityPreloader.Sounds = CityPreloader.BindSounds(Config);
             CityPreloader.Shaders = CityPreloader.BindShaders(Config);
+            CityPreloader.NpcTextures = CityPreloader.BindNpcTextures(Config);
             FlockCache.Enabled = Settings.BindFlockCache(Config);
             FlockCache.Enabled.SettingChanged += (s, e) => FlockCache.Refresh(Logger);
             FlockCache.Refresh(Logger);
@@ -32,7 +33,7 @@ namespace Pathologic2StutterReduction
                            $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s), long sounds in memory: {longSounds.Value} " +
                            "(set by the preloader at game start)");
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
-            bool city = CityPreloader.Textures.Value || CityPreloader.Sounds.Value || CityPreloader.Shaders.Value;
+            bool city = CityPreloader.Textures.Value || CityPreloader.Sounds.Value || CityPreloader.Shaders.Value || CityPreloader.NpcTextures.Value;
             if (city)
             {
                 CityPreloader.Patch(Logger);

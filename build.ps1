@@ -52,8 +52,9 @@ if (-not $data.preload) { throw "No 'preload' section in $json; run tools\build-
 $pl = New-Object System.Text.StringBuilder
 foreach ($p in $data.preload.resources) { [void]$pl.Append("R`t$p`n") }
 foreach ($n in $data.preload.pin) { [void]$pl.Append("P`t$n`n") }
+foreach ($n in @($data.preload.npc)) { if ($n) { [void]$pl.Append("N`t$n`n") } }
 [IO.File]::WriteAllText((Join-Path $obj 'preload.txt'), $pl.ToString(), (New-Object Text.UTF8Encoding($false)))
-"Preload list: $(@($data.preload.resources).Count) resources, $(@($data.preload.pin).Count) sound names"
+"Preload list: $(@($data.preload.resources).Count) resources, $(@($data.preload.pin).Count) sound names, $(@($data.preload.npc).Count) street NPC prefabs"
 
 foreach ($proj in @('src\Plugin\Pathologic2StutterReduction.csproj', 'src\Preloader\Pathologic2StutterReduction.Preloader.csproj')) {
     & dotnet build (Join-Path $root $proj) -c Release -nologo "-p:GameDir=$GameDir" "-p:OutDir=$root\bin\Release\"

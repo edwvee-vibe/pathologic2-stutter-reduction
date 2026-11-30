@@ -17,6 +17,11 @@ import sys
 import UnityPy
 
 SKIP = ("/marblenest/", "intro_blueprints")  # the Marble Nest mode and the intro: not the main game
+NPC_FOLDERS = ("characters/typical/", "characters/animals/", "characters/plague/")
+
+
+def rm_paths(rm):
+    return {path for path, _ in rm["m_Container"]}
 
 
 def main():
@@ -74,14 +79,20 @@ def main():
         if not any(s in path for s in SKIP):
             paths.add(path)
 
+    # Street NPCs (city people, children, soldiers, animals, the plague ones): the prefabs the game spawns in the streets,
+    # "<...> Root" under characters/typical, and everything under animals and plague (birds, rats, bulls, the plague
+    # cloud); not the key characters, cutscenes or Marble Nest.
+    npc = sorted(p for p in rm_paths(rm) if not any(s in p for s in SKIP) and (
+        (p.startswith("characters/typical/") and "root" in p.rsplit("/", 1)[-1]) or p.startswith(NPC_FOLDERS[1:])))
     data["preload"] = {
         "resources": sorted(paths),
         "pin": sorted({c["name"] for c in decompress}),
+        "npc": npc,
     }
     with open(args.data, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=0)
     print(f"Preload: {len(paths)} resource paths for the sounds of resources.assets ({unreachable} not reachable); "
-          f"{len(data['preload']['pin'])} sound names to keep loaded. Written: {args.data}")
+          f"{len(data['preload']['pin'])} sound names to keep loaded; {len(npc)} street NPC prefabs. Written: {args.data}")
 
 
 if __name__ == "__main__":

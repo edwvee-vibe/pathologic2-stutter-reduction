@@ -32,7 +32,7 @@ namespace Pathologic2StutterReduction
     /// </summary>
     internal static class CityPreloader
     {
-        internal static ConfigEntry<bool> Textures, Sounds, Shaders;
+        internal static ConfigEntry<bool> Textures, Sounds, Shaders, NpcTextures;
         internal static bool Running;
 
         private const int InFlight = 4;
@@ -61,6 +61,16 @@ namespace Pathologic2StutterReduction
                 "session the first time a shader variant is drawn, which the graphics driver's shader cache does not cover; in a " +
                 "walk the render hitches of the first minutes came with the first appearances of new shader variants. The city " +
                 "scenes are loaded for this even if PreloadCityTextures and PreloadAllSounds are off. Takes effect at the next game start.");
+        }
+
+        internal static ConfigEntry<bool> BindNpcTextures(ConfigFile cfg)
+        {
+            return cfg.Bind("City", "PreloadNpcTextures", true,
+                "Load the street NPCs (city people, children, soldiers, animals, the plague cloud: about 200 prefabs of the game's " +
+                "resources, listed when the mod was built) in the main menu, keep their textures for the whole session and ask for " +
+                "them at full resolution, then let the prefabs go. Their shaders are warmed up too when WarmUpShaders is on. In " +
+                "walks, some render hitches came right after new people appeared. About 1 GB of video memory. Takes effect at the " +
+                "next game start.");
         }
 
         internal static ConfigEntry<bool> BindSounds(ConfigFile cfg)
@@ -104,8 +114,9 @@ namespace Pathologic2StutterReduction
 
         internal static IEnumerator Run(ManualLogSource log)
         {
-            if (!Textures.Value && !Sounds.Value && !Shaders.Value) yield break;
-            List<string> paths = CityScenes();
+            if (!Textures.Value && !Sounds.Value && !Shaders.Value && !NpcTextures.Value) yield break;
+            bool scenes = Textures.Value || Sounds.Value || Shaders.Value;
+            List<string> paths = scenes ? CityScenes() : new List<string>();
             Running = true;
             var total = Stopwatch.StartNew();
             ThreadPriority priority = Application.backgroundLoadingPriority;
@@ -171,6 +182,65 @@ namespace Pathologic2StutterReduction
             }
             double loadSeconds = total.Elapsed.TotalSeconds;
 
+            // Street NPCs, before the shader warm-up so that their shaders are warmed up too.
+            int npcPrefabs = 0, npcMissing = 0, npcTextures = 0;
+            var npcRequested = new List<Texture2D>();
+            double npcSeconds = 0;
+            if (NpcTextures.Value)
+            {
+                var npcWatch = Stopwatch.StartNew();
+                var before = new HashSet<int>();
+                foreach (Texture t in Resources.FindObjectsOfTypeAll<Texture>()) before.Add(t.GetInstanceID());
+                var found = new List<Texture>();
+                foreach (string path in NpcPaths(log))
+                {
+                    GameObject prefab = null;
+                    try
+                    {
+                        prefab = Resources.Load<GameObject>(path);
+                    }
+                    catch (Exception e)
+                    {
+                        log.LogWarning("City preload: NPC " + path + ": " + e.Message);
+                    }
+                    if (prefab == null)
+                    {
+                        npcMissing++;
+                        continue;
+                    }
+                    npcPrefabs++;
+                    // The textures of their materials (also the ones already in memory, e.g. shared with the city scenes).
+                    foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>(true))
+                    {
+                        foreach (Material m in r.sharedMaterials)
+                        {
+                            if (m == null) continue;
+                            foreach (int id in m.GetTexturePropertyNameIDs())
+                            {
+                                Texture t = m.GetTexture(id);
+                                if (t != null) found.Add(t);
+                            }
+                        }
+                    }
+                }
+                // And whatever else the prefabs brought (textures referenced by their scripts: appearance variants...).
+                foreach (Texture t in Resources.FindObjectsOfTypeAll<Texture>())
+                {
+                    if (!before.Contains(t.GetInstanceID())) found.Add(t);
+                }
+                foreach (Texture t in found)
+                {
+                    if (t == null || t is RenderTexture || (t.hideFlags & HideFlags.DontSave) != 0 || !Hold(t)) continue;
+                    npcTextures++;
+                    if (t is Texture2D t2 && t2.streamingMipmaps)
+                    {
+                        t2.requestedMipmapLevel = 0; // full resolution, kept while requested
+                        npcRequested.Add(t2);
+                    }
+                }
+                npcSeconds = npcWatch.Elapsed.TotalSeconds;
+            }
+
             // Keep what was asked for; everything else the scenes brought (meshes, materials...) is freed below.
             int textures = 0, sounds = 0, streamed = 0, shaders = 0;
             double warmMs = 0;
@@ -211,6 +281,22 @@ namespace Pathologic2StutterReduction
                 }
             }
             yield return Resources.UnloadUnusedAssets();
+            if (npcRequested.Count > 0)
+            {
+                // Let the texture streaming load the requested full mip levels (in the background), up to 10 s.
+                var wait = Stopwatch.StartNew();
+                while (wait.Elapsed.TotalSeconds < 10 && npcRequested.Exists(t => t != null && t.loadedMipmapLevel > 0)) yield return null;
+                int full = npcRequested.FindAll(t => t != null && t.loadedMipmapLevel == 0).Count;
+                log.LogInfo($"City preload: street NPCs: {npcPrefabs} prefabs loaded ({npcMissing} not found) in {npcSeconds:0.0} s, " +
+                            $"{npcTextures} textures kept, {full} of {npcRequested.Count} streamed ones at full resolution after " +
+                            $"{wait.Elapsed.TotalSeconds:0.0} s; texture memory now {Texture.currentTextureMemory / 1048576} MB " +
+                            $"(streaming budget {QualitySettings.streamingMipmapsMemoryBudget:0} MB)");
+            }
+            else if (NpcTextures.Value)
+            {
+                log.LogInfo($"City preload: street NPCs: {npcPrefabs} prefabs loaded ({npcMissing} not found) in {npcSeconds:0.0} s, " +
+                            $"{npcTextures} textures kept");
+            }
             Application.logMessageReceived -= OnLog;
             ours.Clear();
             int objectsLeft = UnityEngine.Object.FindObjectsOfType<GameObject>(true).Length - objectsBefore;
@@ -251,6 +337,29 @@ namespace Pathologic2StutterReduction
             if (!heldIds.Add(o.GetInstanceID())) return false;
             held.Add(o);
             return true;
+        }
+
+        /// <summary>The street NPC prefabs listed in the embedded preload.txt ("N" lines, made by build.ps1).</summary>
+        private static List<string> NpcPaths(ManualLogSource log)
+        {
+            var list = new List<string>();
+            try
+            {
+                using (System.IO.Stream res = typeof(CityPreloader).Assembly.GetManifestResourceStream("preload.txt"))
+                using (var r = new System.IO.StreamReader(res, System.Text.Encoding.UTF8))
+                {
+                    string line;
+                    while ((line = r.ReadLine()) != null)
+                    {
+                        if (line.Length > 2 && line[0] == 'N' && line[1] == '\t') list.Add(line.Substring(2));
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                log.LogError("City preload: cannot read the NPC list: " + e.Message);
+            }
+            return list;
         }
 
         /// <summary>The outdoor scenes of the city and the steppe in the build (not interiors, not the game's own scenes).</summary>
