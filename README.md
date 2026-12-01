@@ -52,6 +52,11 @@ In this game version the landing itself is switched off (the landing spots' meth
 this way is not even used for anything you can see. The mod finds a flock controller once, remembers it and fills the
 field in just before the game's own start-up code runs, so the game skips its search. The birds behave the same.
 
+A flock also creates all of its birds in the frame it appears. The crows of one quest scene on the Bridge are a flock of
+500 birds: creating them took one frame of about 30 ms, every time. With `BirdsPerFrame` (16 by default) a new flock
+creates 16 birds per frame until it has all of them, using the game's own code for adding a bird; the 500 crows then
+take about 30 frames (a quarter of a second at 120 fps), at most about 1 ms per frame.
+
 ### 3. Short sounds decompressed once, in the main menu
 Another 724 short sounds (footsteps, inventory and interface sounds, quest sounds) are "decompressed on load": when the
 NPC or object that uses them loads, the game unpacks them into memory on the main thread, in that frame, and again
@@ -143,7 +148,8 @@ use grows while you play (its memory cleanups run only now and then).
 - `[Sounds] PreloadDecompressedSounds` (true): the sounds of part 3.
 - `[City] PreloadAllSounds` (true), `WarmUpShaders` (true), `PreloadNpcTextures` (true), `PreloadCityTextures` (false):
   part 4.
-- `[Birds] RememberFlockController` (true).
+- `[Birds] RememberFlockController` (true), `BirdsPerFrame` (16, 0 = all at once as in the game), `LogFlocks` (false:
+  write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
 
 Everything except the birds and the preload line takes effect at the next game start.
