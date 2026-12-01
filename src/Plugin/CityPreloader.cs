@@ -203,6 +203,7 @@ namespace Pathologic2StutterReduction
                 var before = new HashSet<int>();
                 foreach (Texture t in Resources.FindObjectsOfTypeAll<Texture>()) before.Add(t.GetInstanceID());
                 var found = new List<Texture>();
+                var loadedPrefabs = new List<GameObject>();
                 foreach (string path in NpcPaths(log))
                 {
                     GameObject prefab = null;
@@ -220,6 +221,7 @@ namespace Pathologic2StutterReduction
                         continue;
                     }
                     npcPrefabs++;
+                    loadedPrefabs.Add(prefab);
                     // The textures of their materials (also the ones already in memory, e.g. shared with the city scenes).
                     foreach (Renderer r in prefab.GetComponentsInChildren<Renderer>(true))
                     {
@@ -250,6 +252,21 @@ namespace Pathologic2StutterReduction
                     }
                 }
                 npcSeconds = npcWatch.Elapsed.TotalSeconds;
+                if (NpcRenderWarmup.Enabled.Value)
+                {
+                    PreloadStatus.Set("drawing the street NPCs once");
+                    yield return null;
+                    string report;
+                    try
+                    {
+                        report = NpcRenderWarmup.Run(loadedPrefabs, Hold);
+                    }
+                    catch (Exception e)
+                    {
+                        report = "failed: " + e.Message;
+                    }
+                    log.LogInfo("City preload: street NPCs: " + report);
+                }
             }
 
             // Keep what was asked for; everything else the scenes brought (meshes, materials...) is freed below.

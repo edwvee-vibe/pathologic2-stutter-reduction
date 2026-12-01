@@ -26,6 +26,7 @@ namespace Pathologic2StutterReduction
             CityPreloader.Sounds = CityPreloader.BindSounds(Config);
             CityPreloader.Shaders = CityPreloader.BindShaders(Config);
             CityPreloader.NpcTextures = CityPreloader.BindNpcTextures(Config);
+            NpcRenderWarmup.Bind(Config);
             PreloadStatus.Show = PreloadStatus.Bind(Config);
             FlockCache.Enabled = Settings.BindFlockCache(Config);
             FlockCache.Enabled.SettingChanged += (s, e) => FlockCache.Refresh(Logger);
