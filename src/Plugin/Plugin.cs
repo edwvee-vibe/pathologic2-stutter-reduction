@@ -34,6 +34,7 @@ namespace Pathologic2StutterReduction
             FlockSpawn.Patch(this, Logger);
             UnloadMargin.Bind(Config);
             UnloadMargin.Patch(Logger);
+            ScriptPrecompiler.Bind(Config);
             Logger.LogInfo($"Pathologic 2 Stutter Reduction {Version}: birds' flock controller remembered: {FlockCache.Enabled.Value}; " +
                            $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s), long sounds in memory: {longSounds.Value} " +
                            "(set by the preloader at game start)");
@@ -62,13 +63,20 @@ namespace Pathologic2StutterReduction
                 }
                 yield return null;
             }
-            if (!sounds && !city) yield break;
+            bool precompile = ScriptPrecompiler.Enabled.Value;
+            if (!sounds && !city && !precompile) yield break;
             PreloadStatus.Set("starting the preload");
             try
             {
                 for (int i = 0; i < 30; i++) yield return null; // let the menu settle
+                ScriptPrecompiler.Start(Logger); // a background thread, alongside the rest
                 if (sounds) yield return SoundPreloader.Run(Logger);
                 if (city) yield return CityPreloader.Run(Logger);
+                while (ScriptPrecompiler.Running)
+                {
+                    PreloadStatus.Set("compiling the game's code", ScriptPrecompiler.Done, ScriptPrecompiler.Total);
+                    yield return null;
+                }
             }
             finally
             {

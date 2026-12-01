@@ -101,6 +101,15 @@ about 30 more scenes stayed loaded at once, with little extra memory (the textur
 budget either way). The defaults are lower: by the recorded walks, 75 m keeps about 40-50 % of the houses that would
 be loaded again; districts are large and heavier to keep loaded, so they get less. 0 = as in the game.
 
+### 6. The game's code compiled up front
+The game runs on Mono, which turns each method of the game's code into machine code the first time it is called. So
+the first time a piece of NPC behaviour or a quest runs in a session, it is compiled first, on the main thread, in that
+very frame. `PrecompileGameCode` compiles all of the game's code (38,000 methods; generic ones cannot be done ahead and
+are left as they are) on a background thread while the main menu is shown: about 1 second and 20 MB of memory. On a
+1-minute route through the Bridge, Stvorki, Pochka, Serdechnik and Utroba, the script hitches of the first seconds
+(+6 to +10 ms, 8 in 6 runs without it) were gone in all 3 runs with it; the one script hitch that stayed happens at the
+same spot every time, so it is the game's own work there, not compilation.
+
 ## Measurements
 Recorded with a frame-time recorder, running through the Town at the same speed (about 5 to 9 minutes each). Frames
 when the map, inventory or a dialog opens are left out, and so are the first 5 seconds of each recording.
@@ -169,6 +178,7 @@ use grows while you play (its memory cleanups run only now and then).
 - `[Birds] RememberFlockController` (true), `BirdsPerFrame` (16, 0 = all at once as in the game), `LogFlocks` (false:
   write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
+- `[Scripts] PrecompileGameCode` (true): part 6.
 - `[Streaming] UnloadMarginHouses` (75) and `UnloadMarginDistricts` (50), meters, 0 = as in the game: part 5.
 
 Everything except the birds, the preload line and the unload margin takes effect at the next game start.
