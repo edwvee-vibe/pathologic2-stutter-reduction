@@ -26,6 +26,7 @@ namespace Pathologic2StutterReduction
             CityPreloader.Sounds = CityPreloader.BindSounds(Config);
             CityPreloader.Shaders = CityPreloader.BindShaders(Config);
             CityPreloader.NpcTextures = CityPreloader.BindNpcTextures(Config);
+            PreloadStatus.Show = PreloadStatus.Bind(Config);
             FlockCache.Enabled = Settings.BindFlockCache(Config);
             FlockCache.Enabled.SettingChanged += (s, e) => FlockCache.Refresh(Logger);
             FlockCache.Refresh(Logger);
@@ -57,9 +58,23 @@ namespace Pathologic2StutterReduction
                 }
                 yield return null;
             }
-            for (int i = 0; i < 30; i++) yield return null; // let the menu settle
-            if (sounds) yield return SoundPreloader.Run(Logger);
-            if (city) yield return CityPreloader.Run(Logger);
+            if (!sounds && !city) yield break;
+            PreloadStatus.Set("starting the preload");
+            try
+            {
+                for (int i = 0; i < 30; i++) yield return null; // let the menu settle
+                if (sounds) yield return SoundPreloader.Run(Logger);
+                if (city) yield return CityPreloader.Run(Logger);
+            }
+            finally
+            {
+                PreloadStatus.Finish();
+            }
+        }
+
+        private void OnGUI()
+        {
+            PreloadStatus.Draw();
         }
 
         private const string MenuScene = "Main";

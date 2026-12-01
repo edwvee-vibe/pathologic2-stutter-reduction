@@ -47,8 +47,10 @@ namespace Pathologic2StutterReduction
             var total = Stopwatch.StartNew();
             var frame = Stopwatch.StartNew();
             int loaded = 0, missing = 0;
+            PreloadStatus.Set("decompressed sounds", 0, paths.Count);
             foreach (string path in paths)
             {
+                PreloadStatus.Progress(loaded + missing);
                 UnityEngine.Object o = null;
                 try
                 {
@@ -79,6 +81,7 @@ namespace Pathologic2StutterReduction
             double loadSeconds = total.Elapsed.TotalSeconds;
             // The owners and everything they brought (textures, meshes) are not referenced: free them now, in the main menu.
             // The held sounds stay: unloading unused assets keeps what scripts reference.
+            PreloadStatus.Set("freeing what the sounds' owners brought");
             yield return Resources.UnloadUnusedAssets();
             // Size of the held sounds as 16-bit PCM (what decompressed sounds take). The process memory measured in the game:
             // +106 MB after loading a save (2026-11-30); a difference of allocated memory here would also count whatever the

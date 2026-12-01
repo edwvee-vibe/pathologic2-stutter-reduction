@@ -136,6 +136,8 @@ namespace Pathologic2StutterReduction
 
                 if (Sounds.Value)
                 {
+                    PreloadStatus.Set("sounds of the game's resources");
+                    yield return null; // show it before the load blocks the frame
                     UnityEngine.Object[] clips = null;
                     try
                     {
@@ -148,10 +150,16 @@ namespace Pathologic2StutterReduction
                     resourcesSounds = clips?.Length ?? 0;
                 }
 
+                var kept = new List<string>();
+                if (Textures.Value) kept.Add("textures");
+                if (Sounds.Value) kept.Add("sounds");
+                if (Shaders.Value) kept.Add("shaders");
+                if (paths.Count > 0) PreloadStatus.Set($"city scenes ({string.Join(", ", kept.ToArray())})", 0, paths.Count);
                 var pending = new Queue<string>(paths);
                 var loads = new List<AsyncOperation>();
                 while (pending.Count > 0 || loads.Count > 0)
                 {
+                    PreloadStatus.Progress(scenesDone);
                     loads.RemoveAll(op => op == null || op.isDone);
                     while (pending.Count > 0 && loads.Count < InFlight)
                     {
@@ -170,6 +178,7 @@ namespace Pathologic2StutterReduction
                     }
                     yield return null;
                 }
+                PreloadStatus.Progress(scenesDone);
                 while (unloads.Exists(op => op != null && !op.isDone)) yield return null;
                 unloads.Clear();
             }
@@ -188,6 +197,8 @@ namespace Pathologic2StutterReduction
             double npcSeconds = 0;
             if (NpcTextures.Value)
             {
+                PreloadStatus.Set("street NPCs");
+                yield return null; // show it before the loads block the frame
                 var npcWatch = Stopwatch.StartNew();
                 var before = new HashSet<int>();
                 foreach (Texture t in Resources.FindObjectsOfTypeAll<Texture>()) before.Add(t.GetInstanceID());
@@ -251,6 +262,8 @@ namespace Pathologic2StutterReduction
                 {
                     if (sh != null && Hold(sh)) shaders++;
                 }
+                PreloadStatus.Set("warming up shaders");
+                yield return null; // show it before the warm-up blocks the frame (about a second)
                 var warm = Stopwatch.StartNew();
                 try
                 {
@@ -280,12 +293,20 @@ namespace Pathologic2StutterReduction
                     if (Hold(c)) sounds++;
                 }
             }
+            PreloadStatus.Set("freeing what the city scenes brought");
             yield return Resources.UnloadUnusedAssets();
             if (npcRequested.Count > 0)
             {
                 // Let the texture streaming load the requested full mip levels (in the background), up to 10 s.
                 var wait = Stopwatch.StartNew();
-                while (wait.Elapsed.TotalSeconds < 10 && npcRequested.Exists(t => t != null && t.loadedMipmapLevel > 0)) yield return null;
+                PreloadStatus.Set("street NPC textures at full resolution", 0, npcRequested.Count);
+                while (wait.Elapsed.TotalSeconds < 10)
+                {
+                    int ready = npcRequested.FindAll(t => t == null || t.loadedMipmapLevel == 0).Count;
+                    PreloadStatus.Progress(ready);
+                    if (ready == npcRequested.Count) break;
+                    yield return null;
+                }
                 int full = npcRequested.FindAll(t => t != null && t.loadedMipmapLevel == 0).Count;
                 log.LogInfo($"City preload: street NPCs: {npcPrefabs} prefabs loaded ({npcMissing} not found) in {npcSeconds:0.0} s, " +
                             $"{npcTextures} textures kept, {full} of {npcRequested.Count} streamed ones at full resolution after " +

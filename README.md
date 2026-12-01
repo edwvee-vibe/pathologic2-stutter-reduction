@@ -62,7 +62,8 @@ ready. This costs about 200 MB of memory. The game files are not changed for thi
 ### 4. Preloading in the main menu
 After the main menu appears, the mod loads things the game would otherwise load for the first time in the middle of a
 walk, and keeps them for the whole session. The main menu is busy for about 10 to 20 seconds while this runs; loading a
-save in the meantime simply waits for it. None of this changes the game files.
+save in the meantime simply waits for it. A line at the bottom of the screen shows the current step, its progress and
+the time so far, and disappears when the preload is over. None of this changes the game files.
 - **All sounds** (`PreloadAllSounds`): every sound of the game's resources and of all 503 outdoor scenes of the Town
   (districts, houses' outsides, rocks, sound scenes; not interiors). To get at a scene's sounds, the mod loads the scene,
   switches all of it off before any of its scripts run, and unloads it again; the game's own scene loading waits
@@ -143,8 +144,9 @@ use grows while you play (its memory cleanups run only now and then).
 - `[City] PreloadAllSounds` (true), `WarmUpShaders` (true), `PreloadNpcTextures` (true), `PreloadCityTextures` (false):
   part 4.
 - `[Birds] RememberFlockController` (true).
+- `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
 
-Everything except the birds takes effect at the next game start.
+Everything except the birds and the preload line takes effect at the next game start.
 
 ## Disable or uninstall
 1. Set `ShortSoundsInMemory = false` and `LongSoundsInMemory = false` and start the game once: the original sound bytes
