@@ -30,11 +30,13 @@ namespace Pathologic2StutterReduction
 
         internal static void Bind(ConfigFile cfg)
         {
-            Meters = cfg.Bind("Streaming", "UnloadMargin", 100f, new ConfigDescription(
+            Meters = cfg.Bind("Streaming", "UnloadMargin", 50f, new ConfigDescription(
                 "Meters added to the distance at which houses, landmarks and districts are unloaded (the distance at which they " +
                 "load stays). The game unloads a scene only 5-10 m beyond where it loads it, so walking back and forth there loads " +
-                "it again, with the same hitch. In test walks a margin of 100 m cut the repeated loads by 60 % and the time spent " +
-                "on loading by 15 %; more scenes stay loaded at once (about 30 more, little extra memory). 0 = as in the game.",
+                "it again, with the same hitch. From recorded walks, 50 m keeps loaded a quarter to a third of the houses that would " +
+                "be loaded again (fewer districts: they are large, so leaving one takes longer); a there-and-back route with 100 m " +
+                "had 60 % fewer repeated loads and 15 % less time spent on loading, with about 30 more scenes loaded at once and " +
+                "little extra memory. 0 = as in the game.",
                 new AcceptableValueRange<float>(0f, 400f)));
             Meters.SettingChanged += (s, e) => ResetRegionBounds();
         }
