@@ -12,7 +12,7 @@ namespace Pathologic2StutterReduction
     /// <summary>
     /// When the game unloads a district (SceneAsset.Update → SceneManager.UnloadSceneAsync, the result is not waited for),
     /// Unity destroys all of its objects (about 2,500 for a district) in one frame: 4-6 ms more in that frame. This destroys
-    /// the objects of large city scenes ourselves first, ObjectsPerFrame per frame (big root objects are split into their
+    /// the objects of large city scenes ourselves first, over UnloadFrames frames (big root objects are split into their
     /// children), and calls the real unload when the scene is nearly empty. The same objects are destroyed (OnDisable,
     /// OnDestroy run as in an unload); the scene just goes over a few frames. The game has already unbound its entities from
     /// the scene by then and never touches it again.
@@ -20,7 +20,7 @@ namespace Pathologic2StutterReduction
     internal static class SpreadUnload
     {
         internal static ConfigEntry<bool> Enabled;
-        internal static ConfigEntry<int> ObjectsPerFrame;
+        internal static ConfigEntry<int> Frames;
         internal static ConfigEntry<bool> LogScenes;
 
         private const int MinObjects = 500;
@@ -34,11 +34,12 @@ namespace Pathologic2StutterReduction
         {
             Enabled = cfg.Bind("Streaming", "SpreadUnload", true,
                 "When the game unloads a district, Unity destroys all of its objects (about 2,500) in one frame: a hitch of " +
-                "4-6 ms more. With this, the objects of large city scenes are destroyed over several frames (UnloadObjectsPerFrame " +
-                "per frame) before the scene is unloaded. false = as in the game.");
-            ObjectsPerFrame = cfg.Bind("Streaming", "UnloadObjectsPerFrame", 400, new ConfigDescription(
-                "How many objects of an unloading scene are destroyed per frame when SpreadUnload is on.",
-                new AcceptableValueRange<int>(50, 5000)));
+                "4-6 ms more. With this, the objects of large city scenes are destroyed over UnloadFrames frames before the scene " +
+                "is unloaded. false = as in the game.");
+            Frames = cfg.Bind("Streaming", "UnloadFrames", 100, new ConfigDescription(
+                "Over how many frames an unloading scene is taken apart when SpreadUnload is on (a district of 2,000 objects: " +
+                "20 per frame at 100). The scene stays loaded (and visible) that much longer.",
+                new AcceptableValueRange<int>(2, 1000)));
             LogScenes = cfg.Bind("Streaming", "LogSpreadUnloads", false,
                 "Write each scene unloaded this way to LogOutput.log: its objects and the frames it took.");
         }
@@ -65,10 +66,10 @@ namespace Pathologic2StutterReduction
             if (scene.path.IndexOf("/Scenes/Pathologic/", StringComparison.OrdinalIgnoreCase) < 0) return true;
             if (inProgress.Contains(scene.handle)) return false; // already being taken apart; the real unload follows
             List<Unit> units;
-            int objects;
+            int objects, perFrame;
             try
             {
-                units = Split(scene, Math.Max(50, ObjectsPerFrame.Value), out objects);
+                units = Split(scene, Math.Max(2, Frames.Value), out objects, out perFrame);
             }
             catch (Exception)
             {
@@ -76,7 +77,7 @@ namespace Pathologic2StutterReduction
             }
             if (objects < MinObjects) return true;
             inProgress.Add(scene.handle);
-            runner.StartCoroutine(TakeApart(scene, units, objects));
+            runner.StartCoroutine(TakeApart(scene, units, objects, perFrame));
             __result = null; // the game does not use it
             return false;
         }
@@ -90,16 +91,15 @@ namespace Pathologic2StutterReduction
         /// <summary>Pieces of the scene to destroy, each at most about perFrame objects (or a single object); children of a
         /// split object come before it. (Transform.hierarchyCount is the size of the whole root hierarchy, not of a subtree,
         /// so subtree sizes are counted here.)</summary>
-        private static List<Unit> Split(Scene scene, int perFrame, out int total)
+        private static List<Unit> Split(Scene scene, int frames, out int total, out int perFrame)
         {
             var units = new List<Unit>();
+            var size = new Dictionary<Transform, int>();
+            GameObject[] roots = scene.GetRootGameObjects();
             total = 0;
-            foreach (GameObject root in scene.GetRootGameObjects())
-            {
-                var size = new Dictionary<Transform, int>();
-                total += Count(root.transform, size);
-                AddUnits(root.transform, size, perFrame, units);
-            }
+            foreach (GameObject root in roots) total += Count(root.transform, size);
+            perFrame = Math.Max(1, (total + frames - 1) / frames);
+            foreach (GameObject root in roots) AddUnits(root.transform, size, perFrame, units);
             return units;
         }
 
@@ -123,9 +123,8 @@ namespace Pathologic2StutterReduction
             units.Add(new Unit { Object = t.gameObject, Cost = 1 });
         }
 
-        private static IEnumerator TakeApart(Scene scene, List<Unit> units, int objects)
+        private static IEnumerator TakeApart(Scene scene, List<Unit> units, int objects, int perFrame)
         {
-            int perFrame = Math.Max(50, ObjectsPerFrame.Value);
             int frames = 0, index = 0;
             while (index < units.Count)
             {

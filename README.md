@@ -102,11 +102,11 @@ budget either way). The defaults are lower: by the recorded walks, 75 m keeps ab
 be loaded again; districts are large and heavier to keep loaded, so they get less. 0 = as in the game.
 
 When the game unloads a district, Unity destroys all of its objects (about 2,000 to 4,500) in the frame it unloads
-it: 2 to 6 ms more in that frame. `SpreadUnload` destroys the objects of large city scenes itself first, 400 per frame
-(`UnloadObjectsPerFrame`), and unloads the scene when it is empty: a district goes in 4 to 14 frames. The game has
+it: 2 to 6 ms more in that frame. `SpreadUnload` destroys the objects of large city scenes itself first, spread over
+100 frames (`UnloadFrames`; a district of 2,000 objects: 20 per frame), and unloads the scene when it is empty. The game has
 already let go of the scene by then and does not wait for the unload. On the same 1-minute route (day 3), the unload
-work in the worst frame of each district dropped from 1.5-5.8 ms to 0-2.4 ms; leaving Skladi went from 18.9 to 14.0 ms,
-Jilniki from 18.8 to 16.3 ms.
+work in the worst frame of each district dropped from 1.5-5.8 ms to 0-2.4 ms with 400 objects per frame (4 to 14
+frames); leaving Skladi went from 18.9 to 14.0 ms, Jilniki from 18.8 to 16.3 ms.
 
 ### 6. The game's code compiled up front
 The game runs on Mono, which turns each method of the game's code into machine code the first time it is called. So
@@ -186,7 +186,7 @@ use grows while you play (its memory cleanups run only now and then).
   write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
 - `[Scripts] PrecompileGameCode` (true): part 6.
-- `[Streaming] SpreadUnload` (true), `UnloadObjectsPerFrame` (400), `LogSpreadUnloads` (false): part 5.
+- `[Streaming] SpreadUnload` (true), `UnloadFrames` (100), `LogSpreadUnloads` (false): part 5.
 - `[Streaming] UnloadMarginHouses` (75) and `UnloadMarginDistricts` (50), meters, 0 = as in the game: part 5.
 
 Everything except the birds, the preload line and the unload margin takes effect at the next game start.
