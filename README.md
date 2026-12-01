@@ -116,6 +116,14 @@ per frame (`StaggeredRevealPartsPerFrame`) and has Unity prepare each one right 
 frames), instead of all of them in the frame they first come into view. A group of a dozen takes about 12 frames, before
 they come into view. On the Bridge (day 3) the hitch was in 4 of 5 runs without it and in none of 6 with it. Not the player.
 
+### 5b. Loading at the same pace at any frame rate
+The game's loading queue (scenes and characters being loaded, bound to the game's logic and unloaded) does one step per
+frame, and none in a frame that already had something heavy. At 50 fps the world therefore streams in 2.4 times slower
+than at 120 fps, and things are seen appearing. `TimeBasedLoadingQueue` gives the queue as many steps per frame as it
+would get at `ReferenceFps` (120): at 50 fps, 2 to 3. At 50 fps on a route through the Bridge and Serdechnik, the time
+from a scene loading to the game finishing with it (90th percentile) went from 78 to 22 ms (it was 30 ms at 142 fps
+without it), with no more long frames. `StaggeredReveal` and `SpreadUnload` keep the same pace per second too.
+
 ### 6. The game's code compiled up front
 The game runs on Mono, which turns each method of the game's code into machine code the first time it is called. So
 the first time a piece of NPC behaviour or a quest runs in a session, it is compiled first, on the main thread, in that
@@ -195,6 +203,7 @@ use grows while you play (its memory cleanups run only now and then).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
 - `[Scripts] PrecompileGameCode` (true): part 6.
 - `[Experimental] StaggeredReveal` (true), `StaggeredRevealPartsPerFrame` (50), `StaggeredRevealPrepareOffscreen` (true): part 5a.
+- `[Streaming] TimeBasedLoadingQueue` (true), `ReferenceFps` (120), `TimeBasedTextureUploads` (false): part 5b.
 - `[Streaming] SpreadUnload` (true), `UnloadFrames` (100), `LogSpreadUnloads` (false): part 5.
 - `[Streaming] UnloadMarginHouses` (75) and `UnloadMarginDistricts` (50), meters, 0 = as in the game: part 5.
 

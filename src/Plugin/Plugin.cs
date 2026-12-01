@@ -39,6 +39,8 @@ namespace Pathologic2StutterReduction
             SpreadUnload.Bind(Config);
             SpreadUnload.Patch(this, Logger);
             GradualActivation.Init(Config, this, Logger);
+            FramePacing.Bind(Config);
+            FramePacing.Patch(Logger);
             StaggeredReveal.Init(Config, Logger);
             Logger.LogInfo($"Pathologic 2 Stutter Reduction {Version}: birds' flock controller remembered: {FlockCache.Enabled.Value}; " +
                            $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s), long sounds in memory: {longSounds.Value} " +
@@ -92,6 +94,7 @@ namespace Pathologic2StutterReduction
         private void Update()
         {
             StaggeredReveal.Tick();
+            FramePacing.Tick();
         }
 
         private void OnGUI()

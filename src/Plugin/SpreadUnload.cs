@@ -129,14 +129,16 @@ namespace Pathologic2StutterReduction
             while (index < units.Count)
             {
                 if (!scene.IsValid() || !scene.isLoaded) break;
-                int budget = perFrame;
+                int budget = Math.Max(1, Mathf.RoundToInt(perFrame * FramePacing.Scale)); // UnloadFrames are reference frames
+                bool first = true;
                 while (index < units.Count && budget > 0)
                 {
                     Unit u = units[index++];
                     GameObject go = u.Object;
                     if (go == null) continue;
                     int n = u.Cost;
-                    if (n > budget && budget < perFrame) { index--; break; } // next frame
+                    if (n > budget && !first) { index--; break; } // next frame (a piece bigger than the budget goes alone)
+                    first = false;
                     budget -= n;
                     try
                     {

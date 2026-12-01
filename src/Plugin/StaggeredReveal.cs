@@ -105,7 +105,7 @@ namespace Pathologic2StutterReduction
                 if (done != null) done.updateWhenOffscreen = false;
             }
             if (queue.Count == 0) return;
-            int budget = Math.Max(1, PartsPerFrame.Value);
+            int budget = Math.Max(1, Mathf.RoundToInt(PartsPerFrame.Value * FramePacing.Scale)); // per reference frame
             while (budget > 0 && queue.Count > 0)
             {
                 SkinnedMeshRenderer r = queue.Dequeue();
