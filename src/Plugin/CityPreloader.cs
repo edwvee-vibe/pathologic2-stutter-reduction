@@ -35,7 +35,9 @@ namespace Pathologic2StutterReduction
         internal static ConfigEntry<bool> Textures, Sounds, Shaders, NpcTextures;
         internal static bool Running;
 
-        private const int InFlight = 4;
+        // Scene loads in flight: 4 at about 120 fps, more when frames are long (Unity finishes loaded scenes a part per frame),
+        // so the preload takes about as long in seconds at any frame rate.
+        private static int InFlight => Mathf.Clamp(Mathf.RoundToInt(4f * Time.unscaledDeltaTime / 0.0083f), 4, 24);
         private static readonly HashSet<string> ours = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private static readonly List<UnityEngine.Object> held = new List<UnityEngine.Object>();
         private static readonly HashSet<int> heldIds = new HashSet<int>();

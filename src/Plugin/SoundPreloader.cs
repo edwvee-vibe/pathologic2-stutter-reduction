@@ -25,7 +25,9 @@ namespace Pathologic2StutterReduction
     internal static class SoundPreloader
     {
         private const string ResourceName = "preload.txt";
-        private const double FrameBudgetMs = 6.0;
+        // Work per frame: about 6 ms at a high frame rate, more when frames are long anyway (a frame rate limiter only waits
+        // less then), so the preload takes about as long in seconds at any frame rate.
+        private static double FrameBudgetMs => Math.Max(6.0, Math.Min(40.0, Time.unscaledDeltaTime * 1000.0 * 0.6));
         private static readonly List<UnityEngine.Object> held = new List<UnityEngine.Object>();
         private static readonly HashSet<int> heldIds = new HashSet<int>();
         private static HashSet<string> pinNames;
