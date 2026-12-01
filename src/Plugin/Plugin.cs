@@ -35,6 +35,8 @@ namespace Pathologic2StutterReduction
             UnloadMargin.Bind(Config);
             UnloadMargin.Patch(Logger);
             ScriptPrecompiler.Bind(Config);
+            SpreadUnload.Bind(Config);
+            SpreadUnload.Patch(this, Logger);
             Logger.LogInfo($"Pathologic 2 Stutter Reduction {Version}: birds' flock controller remembered: {FlockCache.Enabled.Value}; " +
                            $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s), long sounds in memory: {longSounds.Value} " +
                            "(set by the preloader at game start)");
