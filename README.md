@@ -89,12 +89,13 @@ and unloads it when you walk away, but only 5 to 10 m farther than where it load
 line and the same scene is loaded again, with the same hitch. In my recorded walks a third to two thirds of all scene
 loads were such repeats, and in half of them the player was less than 92 m from where the scene had been unloaded.
 
-`UnloadMargin` (50 m by default) adds to the unload distance only, at the moment the game checks it; the distance at
+`UnloadMarginHouses` (75 m by default, houses and special buildings) and `UnloadMarginDistricts` (50 m, whole
+districts) add to the unload distance only, at the moment the game checks it; the distance at
 which things load is unchanged, and so are the distances themselves (other mods that change them still work). On a
 route walked there and back, 100 m cut the repeated loads from 77 to 30 and the time spent loading scenes by 15 %;
 about 30 more scenes stayed loaded at once, with little extra memory (the textures stay within the game's streaming
-budget either way). The default is half that: by the recorded walks, 50 m already keeps a quarter to a third of the
-houses that would be loaded again, while holding fewer scenes. 0 = as in the game.
+budget either way). The defaults are lower: by the recorded walks, 75 m keeps about 40-50 % of the houses that would
+be loaded again; districts are large and heavier to keep loaded, so they get less. 0 = as in the game.
 
 ## Measurements
 Recorded with a frame-time recorder, running through the Town at the same speed (about 5 to 9 minutes each). Frames
@@ -164,7 +165,7 @@ use grows while you play (its memory cleanups run only now and then).
 - `[Birds] RememberFlockController` (true), `BirdsPerFrame` (16, 0 = all at once as in the game), `LogFlocks` (false:
   write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
-- `[Streaming] UnloadMargin` (50, meters; 0 = as in the game): part 5.
+- `[Streaming] UnloadMarginHouses` (75) and `UnloadMarginDistricts` (50), meters, 0 = as in the game: part 5.
 
 Everything except the birds, the preload line and the unload margin takes effect at the next game start.
 
