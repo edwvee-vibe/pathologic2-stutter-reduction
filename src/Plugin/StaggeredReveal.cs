@@ -10,10 +10,12 @@ using UnityEngine;
 namespace Pathologic2StutterReduction
 {
     /// <summary>
-    /// Experiment: the first time an instance of a character's skinned mesh is drawn costs a lot on the main thread, and a
-    /// quest scene can switch a dozen characters (hundreds of skinned parts) on at once. When the game switches a dynamic
-    /// model on (DynamicModelComponent.UpdateEnabled → SetActive(true)), this switches its skinned mesh renderers off and
-    /// back on, PartsPerFrame per frame over all characters waiting. Not the player. Off by default.
+    /// The first time an instance of a character's skinned mesh is drawn costs a lot on the main thread, and a quest scene
+    /// can switch a dozen characters (hundreds of skinned parts) on at once: the children of the Doghead game on the Bridge,
+    /// ~580 parts, made 2-4 frames of 15-21 ms the moment they came into view. When the game switches a dynamic model on
+    /// (DynamicModelComponent.UpdateEnabled → SetActive(true)), this switches its skinned mesh renderers off and back on,
+    /// PartsPerFrame per frame over all characters waiting, each with updateWhenOffscreen for 2 frames so that Unity prepares
+    /// the instance then and not when it first comes into view. Not the player.
     /// </summary>
     internal static class StaggeredReveal
     {
@@ -33,10 +35,11 @@ namespace Pathologic2StutterReduction
         internal static void Init(ConfigFile cfg, ManualLogSource logger)
         {
             log = logger;
-            Enabled = cfg.Bind("Experimental", "StaggeredReveal", false,
-                "Experiment: when the game switches a character on, switch its skinned parts on PartsPerFrame per frame instead " +
-                "of all at once. Takes effect at the next game start.");
-            PartsPerFrame = cfg.Bind("Experimental", "StaggeredRevealPartsPerFrame", 1, new ConfigDescription(
+            Enabled = cfg.Bind("Experimental", "StaggeredReveal", true,
+                "When the game switches characters on, prepare their skinned parts StaggeredRevealPartsPerFrame per frame instead " +
+                "of all at once (a group of a dozen characters: about 12 frames at 50). false = as in the game. Takes effect at " +
+                "the next game start.");
+            PartsPerFrame = cfg.Bind("Experimental", "StaggeredRevealPartsPerFrame", 50, new ConfigDescription(
                 "Skinned parts switched on per frame (over all characters waiting).", new AcceptableValueRange<int>(1, 1000)));
             LogReveals = cfg.Bind("Experimental", "StaggeredRevealLog", false, "Write a line to LogOutput.log once a second while parts wait.");
             PrepareOffscreen = cfg.Bind("Experimental", "StaggeredRevealPrepareOffscreen", true,

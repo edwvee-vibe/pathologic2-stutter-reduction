@@ -108,6 +108,14 @@ already let go of the scene by then and does not wait for the unload. On the sam
 work in the worst frame of each district dropped from 1.5-5.8 ms to 0-2.4 ms with 400 objects per frame (4 to 14
 frames); leaving Skladi went from 18.9 to 14.0 ms, Jilniki from 18.8 to 16.3 ms.
 
+### 5a. Characters appearing in a group
+The first time a character is drawn, Unity prepares each of its skinned parts on the main thread. A quest scene can switch
+a dozen characters on at once: the children of the Doghead game on the Bridge (about 580 parts) made 2 to 4 frames of 15
+to 21 ms the moment they came into view. `StaggeredReveal` lets the parts of characters the game switches on through 50
+per frame (`StaggeredRevealPartsPerFrame`) and has Unity prepare each one right then (`updateWhenOffscreen` for two
+frames), instead of all of them in the frame they first come into view. A group of a dozen takes about 12 frames, before
+they come into view. On the Bridge (day 3) the hitch was in 4 of 5 runs without it and in none of 6 with it. Not the player.
+
 ### 6. The game's code compiled up front
 The game runs on Mono, which turns each method of the game's code into machine code the first time it is called. So
 the first time a piece of NPC behaviour or a quest runs in a session, it is compiled first, on the main thread, in that
@@ -186,6 +194,7 @@ use grows while you play (its memory cleanups run only now and then).
   write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
 - `[Scripts] PrecompileGameCode` (true): part 6.
+- `[Experimental] StaggeredReveal` (true), `StaggeredRevealPartsPerFrame` (50), `StaggeredRevealPrepareOffscreen` (true): part 5a.
 - `[Streaming] SpreadUnload` (true), `UnloadFrames` (100), `LogSpreadUnloads` (false): part 5.
 - `[Streaming] UnloadMarginHouses` (75) and `UnloadMarginDistricts` (50), meters, 0 = as in the game: part 5.
 
