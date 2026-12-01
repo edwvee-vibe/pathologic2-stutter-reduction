@@ -83,6 +83,18 @@ the time so far, and disappears when the preload is over. None of this changes t
   texture streaming switched off. About 7 GB of video memory, and in my recordings it made no measurable difference;
   left in for those who want to try it.
 
+### 5. Houses and districts unloaded a little later
+Houses, landmarks and whole districts are separate scenes: the game loads one when you come within a certain distance
+and unloads it when you walk away, but only 5 to 10 m farther than where it loaded it. Walk back and forth near that
+line and the same scene is loaded again, with the same hitch. In my recorded walks a third to two thirds of all scene
+loads were such repeats, and in half of them the player was less than 92 m from where the scene had been unloaded.
+
+`UnloadMargin` (100 m by default) adds to the unload distance only, at the moment the game checks it; the distance at
+which things load is unchanged, and so are the distances themselves (other mods that change them still work). On a
+route walked there and back, 100 m cut the repeated loads from 77 to 30 and the time spent loading scenes by 15 %;
+about 30 more scenes stayed loaded at once, with little extra memory (the textures stay within the game's streaming
+budget either way). 0 = as in the game.
+
 ## Measurements
 Recorded with a frame-time recorder, running through the Town at the same speed (about 5 to 9 minutes each). Frames
 when the map, inventory or a dialog opens are left out, and so are the first 5 seconds of each recording.
@@ -151,8 +163,9 @@ use grows while you play (its memory cleanups run only now and then).
 - `[Birds] RememberFlockController` (true), `BirdsPerFrame` (16, 0 = all at once as in the game), `LogFlocks` (false:
   write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
+- `[Streaming] UnloadMargin` (100, meters; 0 = as in the game): part 5.
 
-Everything except the birds and the preload line takes effect at the next game start.
+Everything except the birds, the preload line and the unload margin takes effect at the next game start.
 
 ## Disable or uninstall
 1. Set `ShortSoundsInMemory = false` and `LongSoundsInMemory = false` and start the game once: the original sound bytes
