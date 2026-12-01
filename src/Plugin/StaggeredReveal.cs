@@ -20,12 +20,14 @@ namespace Pathologic2StutterReduction
         internal static ConfigEntry<bool> Enabled;
         internal static ConfigEntry<int> PartsPerFrame;
         internal static ConfigEntry<bool> LogReveals;
+        internal static ConfigEntry<bool> PrepareOffscreen;
 
         private static Harmony harmony;
         private static ManualLogSource log;
         private static readonly Dictionary<int, bool> wasActive = new Dictionary<int, bool>();
         private static readonly Queue<SkinnedMeshRenderer> queue = new Queue<SkinnedMeshRenderer>();
         private static readonly List<SkinnedMeshRenderer> buffer = new List<SkinnedMeshRenderer>();
+        private static readonly Queue<KeyValuePair<SkinnedMeshRenderer, int>> restore = new Queue<KeyValuePair<SkinnedMeshRenderer, int>>();
         private static int queuedTotal, characters, maxQueue;
 
         internal static void Init(ConfigFile cfg, ManualLogSource logger)
@@ -37,6 +39,9 @@ namespace Pathologic2StutterReduction
             PartsPerFrame = cfg.Bind("Experimental", "StaggeredRevealPartsPerFrame", 1, new ConfigDescription(
                 "Skinned parts switched on per frame (over all characters waiting).", new AcceptableValueRange<int>(1, 1000)));
             LogReveals = cfg.Bind("Experimental", "StaggeredRevealLog", false, "Write a line to LogOutput.log once a second while parts wait.");
+            PrepareOffscreen = cfg.Bind("Experimental", "StaggeredRevealPrepareOffscreen", true,
+                "When a part is switched on, set its updateWhenOffscreen for 2 frames, so that Unity prepares it then and not " +
+                "the first time it comes into view.");
             if (!Enabled.Value) return;
             try
             {
@@ -90,6 +95,12 @@ namespace Pathologic2StutterReduction
         /// <summary>Every frame, from the plugin's Update.</summary>
         internal static void Tick()
         {
+            int frame = Time.frameCount;
+            while (restore.Count > 0 && restore.Peek().Value <= frame)
+            {
+                SkinnedMeshRenderer done = restore.Dequeue().Key;
+                if (done != null) done.updateWhenOffscreen = false;
+            }
             if (queue.Count == 0) return;
             int budget = Math.Max(1, PartsPerFrame.Value);
             while (budget > 0 && queue.Count > 0)
@@ -97,6 +108,11 @@ namespace Pathologic2StutterReduction
                 SkinnedMeshRenderer r = queue.Dequeue();
                 if (r == null) continue;
                 r.enabled = true;
+                if (PrepareOffscreen.Value && !r.updateWhenOffscreen)
+                {
+                    r.updateWhenOffscreen = true;
+                    restore.Enqueue(new KeyValuePair<SkinnedMeshRenderer, int>(r, frame + 2));
+                }
                 budget--;
             }
             if (LogReveals.Value && Time.unscaledTime >= nextLog)
