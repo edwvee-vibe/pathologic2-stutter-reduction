@@ -52,10 +52,14 @@ In this game version the landing itself is switched off (the landing spots' meth
 this way is not even used for anything you can see. The mod finds a flock controller once, remembers it and fills the
 field in just before the game's own start-up code runs, so the game skips its search. The birds behave the same.
 
-A flock also creates all of its birds in the frame it appears. The crows of one quest scene on the Bridge are a flock of
-500 birds: creating them took one frame of about 30 ms, every time. With `BirdsPerFrame` (16 by default) a new flock
-creates 16 birds per frame until it has all of them, using the game's own code for adding a bird; the 500 crows then
-take about 30 frames (a quarter of a second at 120 fps), at most about 1 ms per frame.
+A flock also creates all of its birds in the frame it appears. With `BirdsPerFrame` (16 by default) a new flock
+creates 16 birds per frame until it has all of them, using the game's own code for adding a bird.
+
+In practice this matters mostly for one flock: the swarm of crows circling over the Cathedral
+(`CrowsModel_BadOmen`), which the game creates when the Bridge district loads. It is 500 birds, and creating them took
+one frame of about 30 ms, every time, in my day 3 walks. With the mod they take about 30 frames (a quarter of a second
+at 120 fps), at most about 1 ms per frame. On day 8 the game does not create this swarm at all; other days were not
+checked. The ordinary flocks seen around the Town are small, so for them the change makes little difference.
 
 ### 3. Short sounds decompressed once, in the main menu
 Another 724 short sounds (footsteps, inventory and interface sounds, quest sounds) are "decompressed on load": when the
