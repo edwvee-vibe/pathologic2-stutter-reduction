@@ -80,9 +80,10 @@ the time so far, and disappears when the preload is over. None of this changes t
 - **Shader warm-up** (`WarmUpShaders`): while those scenes are loaded, every variant of their shaders is prepared for
   the graphics card, and the shaders are kept. Unity does this again in every session; the graphics driver's shader
   cache does not cover it.
-- **Street NPC textures** (`PreloadNpcTextures`): about 200 prefabs of city people, children, soldiers, animals and the
-  plague cloud are loaded from the game's resources, their textures are kept at full resolution, the prefabs themselves
-  are let go.
+- **Street NPC textures** (`PreloadNpcTextures`, **off by default**): about 200 prefabs of city people, children,
+  soldiers, animals and the plague cloud are loaded from the game's resources, their textures are kept at full
+  resolution, the prefabs themselves are let go. It made no difference to hitches in test walks, and those textures count
+  against the game's texture streaming budget (3200 MB, reached on busy routes), so the Town's textures got blurrier.
 - **City textures** (`PreloadCityTextures`, **off by default**): every texture of the Town at full resolution, with
   texture streaming switched off. About 7 GB of video memory, and in my recordings it made no measurable difference;
   left in for those who want to try it.
@@ -123,6 +124,10 @@ than at 120 fps, and things are seen appearing. `TimeBasedLoadingQueue` gives th
 would get at `ReferenceFps` (120): at 50 fps, 2 to 3. At 50 fps on a route through the Bridge and Serdechnik, the time
 from a scene loading to the game finishing with it (90th percentile) went from 78 to 22 ms (it was 30 ms at 142 fps
 without it), with no more long frames. `StaggeredReveal` and `SpreadUnload` keep the same pace per second too.
+
+Grass works the same way: the game creates one new piece of grass per frame for all grass layers together, so at a low
+frame rate the grass around the player grows in visibly. `TimeBasedGrass` lets it create as many per second as at
+`ReferenceFps`.
 
 ### 6. The game's code compiled up front
 The game runs on Mono, which turns each method of the game's code into machine code the first time it is called. So
@@ -169,9 +174,9 @@ the game stays in the main menu changes its own memory use a lot.
 | `PreloadDecompressedSounds` | +190 MB | 0 |
 | `PreloadAllSounds` with the two sound settings above on | +1.7 GB | 0 |
 | `WarmUpShaders` | up to +0.85 GB (mostly shared with `PreloadAllSounds`: going through the Town's scenes) | 0 |
-| `PreloadNpcTextures` | +0.2 GB | +1 GB |
+| `PreloadNpcTextures` (off by default) | +0.2 GB | +1 GB |
 | `RememberFlockController` | none | none |
-| **All of the above (default)** | **+3.1 GB** | **+1.1 GB** |
+| **All of the above (measured with `PreloadNpcTextures` on)** | **+3.1 GB** | **+1.1 GB** |
 | `PreloadCityTextures` (off by default) | +0.3 GB | +7 GB |
 
 For comparison, without the mod the game used about 1.8 GB of RAM and 1.7 GB of video memory at this point, and its own
@@ -196,14 +201,14 @@ use grows while you play (its memory cleanups run only now and then).
 - `[Sounds] ShortSoundsInMemory` (true), `LongSoundsInMemory` (true) and `MaxSeconds` (60, where short ends and long
   begins): applied to the game files at the next game start.
 - `[Sounds] PreloadDecompressedSounds` (true): the sounds of part 3.
-- `[City] PreloadAllSounds` (true), `WarmUpShaders` (true), `PreloadNpcTextures` (true), `PreloadCityTextures` (false):
+- `[City] PreloadAllSounds` (true), `WarmUpShaders` (true), `PreloadNpcTextures` (false), `PreloadCityTextures` (false):
   part 4.
 - `[Birds] RememberFlockController` (true), `BirdsPerFrame` (16, 0 = all at once as in the game), `LogFlocks` (false:
   write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
 - `[Scripts] PrecompileGameCode` (true): part 6.
 - `[Experimental] StaggeredReveal` (true), `StaggeredRevealPartsPerFrame` (50), `StaggeredRevealPrepareOffscreen` (true): part 5a.
-- `[Streaming] TimeBasedLoadingQueue` (true), `ReferenceFps` (120), `TimeBasedTextureUploads` (false): part 5b.
+- `[Streaming] TimeBasedLoadingQueue` (true), `TimeBasedGrass` (true), `ReferenceFps` (120), `TimeBasedTextureUploads` (false): part 5b.
 - `[Streaming] SpreadUnload` (true), `UnloadFrames` (100), `LogSpreadUnloads` (false): part 5.
 - `[Streaming] UnloadMarginHouses` (75) and `UnloadMarginDistricts` (50), meters, 0 = as in the game: part 5.
 

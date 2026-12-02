@@ -67,12 +67,13 @@ namespace Pathologic2StutterReduction
 
         internal static ConfigEntry<bool> BindNpcTextures(ConfigFile cfg)
         {
-            return cfg.Bind("City", "PreloadNpcTextures", true,
+            return cfg.Bind("City", "PreloadNpcTextures", false,
                 "Load the street NPCs (city people, children, soldiers, animals, the plague cloud: about 200 prefabs of the game's " +
                 "resources, listed when the mod was built) in the main menu, keep their textures for the whole session and ask for " +
                 "them at full resolution, then let the prefabs go. Their shaders are warmed up too when WarmUpShaders is on. In " +
-                "walks, some render hitches came right after new people appeared. About 1 GB of video memory. Takes effect at the " +
-                "next game start.");
+                "walks, some render hitches came right after new people appeared. About 1 GB of video memory. Off by default: it " +
+                "made no difference to hitches in test walks, and the textures it keeps count against the game's texture streaming " +
+                "budget (3200 MB), so the Town's textures get blurrier when the budget is full. Takes effect at the next game start.");
         }
 
         internal static ConfigEntry<bool> BindSounds(ConfigFile cfg)

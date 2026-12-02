@@ -17,7 +17,7 @@ namespace Pathologic2StutterReduction
     /// </summary>
     internal static class FramePacing
     {
-        internal static ConfigEntry<bool> TimeBasedQueue, TimeBasedUploads;
+        internal static ConfigEntry<bool> TimeBasedQueue, TimeBasedUploads, TimeBasedGrass;
         internal static ConfigEntry<float> ReferenceFps;
 
         private static Harmony harmony;
@@ -39,16 +39,40 @@ namespace Pathologic2StutterReduction
                 "so at a low frame rate textures stay blurry for longer. With this the time per frame grows with the frame " +
                 "time (the same per second as at ReferenceFps). Off by default: at 50 fps it made no difference to the textures " +
                 "waiting to load. false = as in the game.");
+            TimeBasedGrass = cfg.Bind("Streaming", "TimeBasedGrass", true,
+                "The game creates one new piece of grass per frame for all grass layers together (TerrainDetailLayer), so at a " +
+                "low frame rate the grass around grows in in front of the player. With this it creates as many per second as " +
+                "at ReferenceFps (more per frame when frames are long). false = as in the game.");
             ReferenceFps = cfg.Bind("Streaming", "ReferenceFps", 120f, new ConfigDescription(
                 "The frame rate whose pace the time-based features keep (the loading queue, StaggeredReveal, SpreadUnload).",
                 new AcceptableValueRange<float>(30f, 240f)));
         }
 
         private static int baseSlice = -1;
+        private static float grassCarry;
+        private static readonly AccessTools.FieldRef<int> grassFrame = AccessTools.StaticFieldRefAccess<int>(AccessTools.Field(typeof(TerrainDetailLayer), "frame"));
+        private static readonly AccessTools.FieldRef<int> grassCreated =
+            AccessTools.StaticFieldRefAccess<int>(AccessTools.Field(typeof(TerrainDetailLayer), "chunksCreatedThisFrame"));
 
-        /// <summary>Every frame, from the plugin's Update.</summary>
+        /// <summary>Every frame, from the plugin's Update (before the cameras render, where grass pieces are created).</summary>
         internal static void Tick()
         {
+            if (TimeBasedGrass.Value)
+            {
+                // The game resets its counter when the frame number changes and allows one new piece while it is below 1;
+                // starting it at -extra in this frame allows 1 + extra.
+                grassCarry += Scale - 1f;
+                int extra = Mathf.Min((int)grassCarry, 7);
+                grassCarry -= extra;
+                try
+                {
+                    grassFrame() = Time.frameCount;
+                    grassCreated() = -extra;
+                }
+                catch (Exception)
+                {
+                }
+            }
             if (!TimeBasedUploads.Value) return;
             if (baseSlice < 0) baseSlice = Mathf.Max(1, QualitySettings.asyncUploadTimeSlice);
             int slice = Mathf.Clamp(Mathf.RoundToInt(baseSlice * Scale), baseSlice, 33);
