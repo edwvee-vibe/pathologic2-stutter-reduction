@@ -17,8 +17,9 @@ namespace Pathologic2StutterReduction
     /// </summary>
     internal static class FramePacing
     {
-        internal static ConfigEntry<bool> TimeBasedQueue, TimeBasedUploads, TimeBasedGrass;
-        internal static ConfigEntry<float> ReferenceFps;
+        internal static ConfigEntry<bool> TimeBasedQueue, TimeBasedUploads;
+        internal static ConfigEntry<float> ReferenceFps, GrassPerSecond;
+        internal static ConfigEntry<int> GrassMaxPerFrame;
 
         private static Harmony harmony;
         private static bool inExtra;
@@ -39,15 +40,22 @@ namespace Pathologic2StutterReduction
                 "so at a low frame rate textures stay blurry for longer. With this the time per frame grows with the frame " +
                 "time (the same per second as at ReferenceFps). Off by default: at 50 fps it made no difference to the textures " +
                 "waiting to load. false = as in the game.");
-            TimeBasedGrass = cfg.Bind("LowFpsCompensation", "Grass", true,
-                "The game creates one new piece of grass per frame for all grass layers together (TerrainDetailLayer), so at a " +
-                "low frame rate the grass around grows in in front of the player. With this it creates as many per second as " +
-                "at ReferenceFps (more per frame when frames are long). false = as in the game.");
             ReferenceFps = cfg.Bind("LowFpsCompensation", "ReferenceFps", 120f, new ConfigDescription(
                 "The frame rate whose pace is kept at lower frame rates: by the settings above, and by the per-frame amounts of " +
                 "[Characters] PartsPerFrame and [Streaming] UnloadFrames, which are counted in frames at this rate. At or above " +
                 "it, everything works per frame as in the game.",
                 new AcceptableValueRange<float>(30f, 240f)));
+            GrassPerSecond = cfg.Bind("Grass", "PiecesPerSecond", 120f, new ConfigDescription(
+                "The game creates at most one new piece of grass per frame for all grass layers together (TerrainDetailLayer; " +
+                "pieces within 3 m always), so the grass around the player grows in visibly when running, the more so at a low " +
+                "frame rate or a long grass distance. With this it may create this many per second (more per frame when needed, " +
+                "never fewer than the game's one). 120 = the game's pace at 120 fps, at any frame rate; at 140 fps it changes " +
+                "nothing, raise it to have grass appear faster there too. 0 = as in the game.",
+                new AcceptableValueRange<float>(0f, 2000f)));
+            GrassMaxPerFrame = cfg.Bind("Grass", "MaxPiecesPerFrame", 8, new ConfigDescription(
+                "Upper limit of new grass pieces in one frame with PiecesPerSecond, so that a long frame or a high rate does not " +
+                "create a hitch of its own.",
+                new AcceptableValueRange<int>(1, 64)));
         }
 
         private static int baseSlice = -1;
@@ -59,13 +67,17 @@ namespace Pathologic2StutterReduction
         /// <summary>Every frame, from the plugin's Update (before the cameras render, where grass pieces are created).</summary>
         internal static void Tick()
         {
-            if (TimeBasedGrass.Value)
+            float grassRate = GrassPerSecond.Value;
+            if (grassRate > 0f)
             {
                 // The game resets its counter when the frame number changes and allows one new piece while it is below 1;
-                // starting it at -extra in this frame allows 1 + extra.
-                grassCarry += Scale - 1f;
-                int extra = Mathf.Min((int)grassCarry, 7);
-                grassCarry -= extra;
+                // starting it at -extra in this frame allows 1 + extra. The pieces owed this frame carry fractions over
+                // (120 per second at 50 fps: 2, 2, 3, ...), never fewer than the game's one.
+                int max = Math.Max(1, GrassMaxPerFrame.Value);
+                grassCarry = Mathf.Min(grassCarry + grassRate * Time.unscaledDeltaTime, max + 1f);
+                int allowed = (int)grassCarry;
+                grassCarry -= allowed;
+                int extra = Mathf.Clamp(allowed, 1, max) - 1;
                 try
                 {
                     grassFrame() = Time.frameCount;

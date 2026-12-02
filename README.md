@@ -125,9 +125,11 @@ would get at `ReferenceFps` (120): at 50 fps, 2 to 3. At 50 fps on a route throu
 from a scene loading to the game finishing with it (90th percentile) went from 78 to 22 ms (it was 30 ms at 142 fps
 without it), with no more long frames. `StaggeredReveal` and `SpreadUnload` keep the same pace per second too.
 
-Grass works the same way: the game creates one new piece of grass per frame for all grass layers together, so at a low
-frame rate the grass around the player grows in visibly. `[LowFpsCompensation] Grass` lets it create as many per second as at
-`ReferenceFps`.
+Grass has a limit of the same kind: the game creates at most one new piece of grass per frame for all grass layers
+together (pieces within 3 m always), so the grass around the player grows in visibly when running, the more so at a low
+frame rate or a long grass distance. `[Grass] PiecesPerSecond` (120) lets it create that many per second at any frame
+rate, more per frame when needed (up to `MaxPiecesPerFrame`, 8) and never fewer than the game's one. 120 keeps the
+game's pace at 120 fps; at a higher frame rate it changes nothing unless raised. Not checked in the game yet.
 
 ### 6. The game's code compiled up front
 The game runs on Mono, which turns each method of the game's code into machine code the first time it is called. So
@@ -208,8 +210,9 @@ use grows while you play (its memory cleanups run only now and then).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
 - `[Scripts] PrecompileGameCode` (true): part 6.
 - `[Characters] StaggeredReveal` (true), `PartsPerFrame` (50), `PrepareOffscreen` (true), `LogReveals` (false): part 5a.
-- `[LowFpsCompensation] LoadingQueue` (true), `Grass` (true), `TextureUploads` (false), `ReferenceFps` (120): part 5b.
+- `[LowFpsCompensation] LoadingQueue` (true), `TextureUploads` (false), `ReferenceFps` (120): part 5b.
   `[Characters] PartsPerFrame` and `[Streaming] UnloadFrames` are counted in frames at `ReferenceFps` too.
+- `[Grass] PiecesPerSecond` (120, 0 = one per frame as in the game), `MaxPiecesPerFrame` (8): part 5b.
 - `[Streaming] SpreadUnload` (true), `UnloadFrames` (100), `LogSpreadUnloads` (false): part 5.
 - `[Streaming] UnloadMarginHouses` (75) and `UnloadMarginDistricts` (50), meters, 0 = as in the game: part 5.
 
