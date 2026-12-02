@@ -181,6 +181,20 @@ prepares the physics data of all their mesh colliders (948 meshes, about 0.1 s o
 that took at least 1 ms. It did nothing for the locomotive (mirrored), and whether it helps anywhere else was not
 measured: most colliders have their data ready in the game files anyway.
 
+## What is not fixed
+**The hitch when a district appears is not fixed, and may not be fixable.** When the game loads a district, Unity
+creates and switches on the whole scene (2,000 to 4,500 objects) in one frame, on the main thread, and nothing can run
+in between: the mod's code only gets the scene after it is all switched on. With everything above, that frame still
+takes 14 to 20 ms (Serdechnik, Skladi, Utroba, Polyhedron), about half of it Unity's own work of setting up the
+scene's objects. It cannot be spread over several frames from a mod. An experiment that saved most of a district
+switched off in its scene file and let the mod switch it on piece by piece afterwards took only about 3 ms off
+(Serdechnik: 16 to 13 ms), because Unity still has to read and create every object in that one frame; it is not part
+of the mod.
+
+What the mod does fix around districts is everything that is not Unity's own work: the sounds, the behaviour trees,
+the mirrored locomotive, unloading spread over frames, scenes kept loaded a little longer so they are not loaded again.
+
+
 ## Measurements
 Recorded with a frame-time recorder, running through the Town at the same speed (about 5 to 9 minutes each). Frames
 when the map, inventory or a dialog opens are left out, and so are the first 5 seconds of each recording.
