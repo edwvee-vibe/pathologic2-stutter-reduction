@@ -35,14 +35,15 @@ namespace Pathologic2StutterReduction
         internal static void Init(ConfigFile cfg, ManualLogSource logger)
         {
             log = logger;
-            Enabled = cfg.Bind("Experimental", "StaggeredReveal", true,
-                "When the game switches characters on, prepare their skinned parts StaggeredRevealPartsPerFrame per frame instead " +
-                "of all at once (a group of a dozen characters: about 12 frames at 50). false = as in the game. Takes effect at " +
-                "the next game start.");
-            PartsPerFrame = cfg.Bind("Experimental", "StaggeredRevealPartsPerFrame", 50, new ConfigDescription(
-                "Skinned parts switched on per frame (over all characters waiting).", new AcceptableValueRange<int>(1, 1000)));
-            LogReveals = cfg.Bind("Experimental", "StaggeredRevealLog", false, "Write a line to LogOutput.log once a second while parts wait.");
-            PrepareOffscreen = cfg.Bind("Experimental", "StaggeredRevealPrepareOffscreen", true,
+            Enabled = cfg.Bind("Characters", "StaggeredReveal", true,
+                "When the game switches characters on, prepare their skinned parts PartsPerFrame per frame instead of all at " +
+                "once (a group of a dozen characters: about 12 frames at 50). false = as in the game. Takes effect at the next " +
+                "game start.");
+            PartsPerFrame = cfg.Bind("Characters", "PartsPerFrame", 50, new ConfigDescription(
+                "Skinned parts switched on per frame (over all characters waiting), counted in frames at [LowFpsCompensation] " +
+                "ReferenceFps: when frames are longer, proportionally more per frame.", new AcceptableValueRange<int>(1, 1000)));
+            LogReveals = cfg.Bind("Characters", "LogReveals", false, "Write a line to LogOutput.log once a second while parts wait.");
+            PrepareOffscreen = cfg.Bind("Characters", "PrepareOffscreen", true,
                 "When a part is switched on, set its updateWhenOffscreen for 2 frames, so that Unity prepares it then and not " +
                 "the first time it comes into view.");
             if (!Enabled.Value) return;

@@ -113,20 +113,20 @@ frames); leaving Skladi went from 18.9 to 14.0 ms, Jilniki from 18.8 to 16.3 ms.
 The first time a character is drawn, Unity prepares each of its skinned parts on the main thread. A quest scene can switch
 a dozen characters on at once: the children of the Doghead game on the Bridge (about 580 parts) made 2 to 4 frames of 15
 to 21 ms the moment they came into view. `StaggeredReveal` lets the parts of characters the game switches on through 50
-per frame (`StaggeredRevealPartsPerFrame`) and has Unity prepare each one right then (`updateWhenOffscreen` for two
+per frame (`[Characters] PartsPerFrame`) and has Unity prepare each one right then (`updateWhenOffscreen` for two
 frames), instead of all of them in the frame they first come into view. A group of a dozen takes about 12 frames, before
 they come into view. On the Bridge (day 3) the hitch was in 4 of 5 runs without it and in none of 6 with it. Not the player.
 
 ### 5b. Loading at the same pace at any frame rate
 The game's loading queue (scenes and characters being loaded, bound to the game's logic and unloaded) does one step per
 frame, and none in a frame that already had something heavy. At 50 fps the world therefore streams in 2.4 times slower
-than at 120 fps, and things are seen appearing. `TimeBasedLoadingQueue` gives the queue as many steps per frame as it
+than at 120 fps, and things are seen appearing. `[LowFpsCompensation] LoadingQueue` gives the queue as many steps per frame as it
 would get at `ReferenceFps` (120): at 50 fps, 2 to 3. At 50 fps on a route through the Bridge and Serdechnik, the time
 from a scene loading to the game finishing with it (90th percentile) went from 78 to 22 ms (it was 30 ms at 142 fps
 without it), with no more long frames. `StaggeredReveal` and `SpreadUnload` keep the same pace per second too.
 
 Grass works the same way: the game creates one new piece of grass per frame for all grass layers together, so at a low
-frame rate the grass around the player grows in visibly. `TimeBasedGrass` lets it create as many per second as at
+frame rate the grass around the player grows in visibly. `[LowFpsCompensation] Grass` lets it create as many per second as at
 `ReferenceFps`.
 
 ### 6. The game's code compiled up front
@@ -207,8 +207,9 @@ use grows while you play (its memory cleanups run only now and then).
   write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
 - `[Scripts] PrecompileGameCode` (true): part 6.
-- `[Experimental] StaggeredReveal` (true), `StaggeredRevealPartsPerFrame` (50), `StaggeredRevealPrepareOffscreen` (true): part 5a.
-- `[Streaming] TimeBasedLoadingQueue` (true), `TimeBasedGrass` (true), `ReferenceFps` (120), `TimeBasedTextureUploads` (false): part 5b.
+- `[Characters] StaggeredReveal` (true), `PartsPerFrame` (50), `PrepareOffscreen` (true), `LogReveals` (false): part 5a.
+- `[LowFpsCompensation] LoadingQueue` (true), `Grass` (true), `TextureUploads` (false), `ReferenceFps` (120): part 5b.
+  `[Characters] PartsPerFrame` and `[Streaming] UnloadFrames` are counted in frames at `ReferenceFps` too.
 - `[Streaming] SpreadUnload` (true), `UnloadFrames` (100), `LogSpreadUnloads` (false): part 5.
 - `[Streaming] UnloadMarginHouses` (75) and `UnloadMarginDistricts` (50), meters, 0 = as in the game: part 5.
 

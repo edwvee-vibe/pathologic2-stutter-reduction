@@ -30,21 +30,23 @@ namespace Pathologic2StutterReduction
 
         internal static void Bind(ConfigFile cfg)
         {
-            TimeBasedQueue = cfg.Bind("Streaming", "TimeBasedLoadingQueue", true,
+            TimeBasedQueue = cfg.Bind("LowFpsCompensation", "LoadingQueue", true,
                 "The game's loading queue (scenes and characters) does one step per frame, so at a low frame rate the world " +
                 "appears more slowly, in front of the player. With this the queue gets as many steps per second as at " +
                 "ReferenceFps (more steps per frame when frames are long). false = as in the game. Takes effect at the next game start.");
-            TimeBasedUploads = cfg.Bind("Streaming", "TimeBasedTextureUploads", false,
+            TimeBasedUploads = cfg.Bind("LowFpsCompensation", "TextureUploads", false,
                 "Unity sends loaded textures and meshes to the graphics card a few milliseconds per frame (asyncUploadTimeSlice), " +
                 "so at a low frame rate textures stay blurry for longer. With this the time per frame grows with the frame " +
                 "time (the same per second as at ReferenceFps). Off by default: at 50 fps it made no difference to the textures " +
                 "waiting to load. false = as in the game.");
-            TimeBasedGrass = cfg.Bind("Streaming", "TimeBasedGrass", true,
+            TimeBasedGrass = cfg.Bind("LowFpsCompensation", "Grass", true,
                 "The game creates one new piece of grass per frame for all grass layers together (TerrainDetailLayer), so at a " +
                 "low frame rate the grass around grows in in front of the player. With this it creates as many per second as " +
                 "at ReferenceFps (more per frame when frames are long). false = as in the game.");
-            ReferenceFps = cfg.Bind("Streaming", "ReferenceFps", 120f, new ConfigDescription(
-                "The frame rate whose pace the time-based features keep (the loading queue, StaggeredReveal, SpreadUnload).",
+            ReferenceFps = cfg.Bind("LowFpsCompensation", "ReferenceFps", 120f, new ConfigDescription(
+                "The frame rate whose pace is kept at lower frame rates: by the settings above, and by the per-frame amounts of " +
+                "[Characters] PartsPerFrame and [Streaming] UnloadFrames, which are counted in frames at this rate. At or above " +
+                "it, everything works per frame as in the game.",
                 new AcceptableValueRange<float>(30f, 240f)));
         }
 

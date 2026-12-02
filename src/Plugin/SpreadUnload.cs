@@ -38,7 +38,8 @@ namespace Pathologic2StutterReduction
                 "is unloaded. false = as in the game.");
             Frames = cfg.Bind("Streaming", "UnloadFrames", 100, new ConfigDescription(
                 "Over how many frames an unloading scene is taken apart when SpreadUnload is on (a district of 2,000 objects: " +
-                "20 per frame at 100). The scene stays loaded (and visible) that much longer.",
+                "20 per frame at 100). Frames at [LowFpsCompensation] ReferenceFps: 100 is about 0.8 s at 120 fps and below. The scene " +
+                "stays loaded (and visible) that much longer.",
                 new AcceptableValueRange<int>(2, 1000)));
             LogScenes = cfg.Bind("Streaming", "LogSpreadUnloads", false,
                 "Write each scene unloaded this way to LogOutput.log: its objects and the frames it took.");
