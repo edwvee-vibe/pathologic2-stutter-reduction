@@ -144,6 +144,15 @@ are left as they are) on a background thread while the main menu is shown: about
 (+6 to +10 ms, 8 in 6 runs without it) were gone in all 3 runs with it; the one script hitch that stayed happens at the
 same spot every time, so it is the game's own work there, not compilation.
 
+### 6a. Behaviour trees of characters loaded up front
+Each kind of character behaviour (75 trees: idling, patrolling, fighting, the plague cloud, ...) is loaded the first
+time a character needs it, with a load that blocks the frame, and its XML is parsed then too. Alone such a load takes
+1.5 to 8 ms, but while a scene is loading in the background it waits for it: next to the railway station on day 10 a
+boy's `IdlePreset_AI` took 104 ms while the military base was loading, and in two other walks 46 and 52 ms.
+`PreloadBehaviourTrees` loads and parses all of them in the main menu (a few tens of milliseconds), as the game's own
+`PreloadBehaviors` option (off) would do at start-up. On the same 5-minute route from the station, the blocking loads
+went from 1 (104 ms) to none. The military base itself still takes about 120 ms to appear; that is not this.
+
 ## Measurements
 Recorded with a frame-time recorder, running through the Town at the same speed (about 5 to 9 minutes each). Frames
 when the map, inventory or a dialog opens are left out, and so are the first 5 seconds of each recording.
@@ -212,7 +221,7 @@ use grows while you play (its memory cleanups run only now and then).
 - `[Birds] RememberFlockController` (true), `BirdsPerFrame` (16, 0 = all at once as in the game), `LogFlocks` (false:
   write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
-- `[Scripts] PrecompileGameCode` (true): part 6.
+- `[Scripts] PrecompileGameCode` (true): part 6. `PreloadBehaviourTrees` (true): part 6a.
 - `[Characters] StaggeredReveal` (true), `PartsPerFrame` (50), `PrepareOffscreen` (true), `LogReveals` (false): part 5a.
 - `[LowFpsCompensation] LoadingQueue` (true), `TextureUploads` (false), `ReferenceFps` (120): part 5b. Above about
   80 fps, `LoadingQueue` is probably better off.

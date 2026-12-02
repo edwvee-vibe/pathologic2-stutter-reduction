@@ -36,6 +36,7 @@ namespace Pathologic2StutterReduction
             UnloadMargin.Bind(Config);
             UnloadMargin.Patch(Logger);
             ScriptPrecompiler.Bind(Config);
+            BehaviourPreloader.Bind(Config);
             SpreadUnload.Bind(Config);
             SpreadUnload.Patch(this, Logger);
             GradualActivation.Init(Config, this, Logger);
@@ -54,8 +55,9 @@ namespace Pathologic2StutterReduction
             StartCoroutine(Preload(preload.Value, city));
         }
 
-        /// <summary>In the main menu: first the decompressed sounds, then the city (one after the other: the sound preload
-        /// ends with Resources.UnloadUnusedAssets, which would free what the city preload has loaded but not kept yet).</summary>
+        /// <summary>In the main menu: first the decompressed sounds, then the behaviour trees, then the city (one after the
+        /// other: the sound preload ends with Resources.UnloadUnusedAssets, which would free what the city preload has loaded
+        /// but not kept yet; the trees are kept by their templates).</summary>
         private System.Collections.IEnumerator Preload(bool sounds, bool city)
         {
             // Only once the main menu scene is there: the city preload pauses the game's own scene loading, and started
@@ -71,13 +73,15 @@ namespace Pathologic2StutterReduction
                 yield return null;
             }
             bool precompile = ScriptPrecompiler.Enabled.Value;
-            if (!sounds && !city && !precompile) yield break;
+            bool behaviours = BehaviourPreloader.Enabled.Value;
+            if (!sounds && !city && !precompile && !behaviours) yield break;
             PreloadStatus.Set("starting the preload");
             try
             {
                 for (int i = 0; i < 30; i++) yield return null; // let the menu settle
                 ScriptPrecompiler.Start(Logger); // a background thread, alongside the rest
                 if (sounds) yield return SoundPreloader.Run(Logger);
+                if (behaviours) yield return BehaviourPreloader.Run(Logger);
                 if (city) yield return CityPreloader.Run(Logger);
                 while (ScriptPrecompiler.Running)
                 {
