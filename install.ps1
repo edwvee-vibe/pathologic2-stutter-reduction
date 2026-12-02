@@ -1,7 +1,7 @@
 # Install: copies dist\Pathologic2StutterReduction.dll to <Game>\BepInEx\plugins\pathologic2-stutter-reduction\ and
 # dist\Pathologic2StutterReduction.Preloader.dll to <Game>\BepInEx\patchers\pathologic2-stutter-reduction\. The sound
-# change itself is made by the preloader at the next game start.
-# -Uninstall first writes the original sound bytes back into the game files, then removes both folders
+# and collider changes themselves are made by the preloader at the next game start.
+# -Uninstall first writes the original sound and collider bytes back into the game files, then removes both folders
 # (the config BepInEx\config\pathologic2.stutterreduction.cfg stays).
 # Example: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 [-GameDir ...] [-Uninstall]
 param(
@@ -29,6 +29,14 @@ if ($Uninstall) {
             throw "The original sound bytes could not be written back (state: $($r.State)). Nothing removed. Steam's 'Verify integrity of game files' restores them."
         }
         "Sounds: original game files ($($r.Changed) clips written back)."
+        $cc = $asm.GetType('Pathologic2StutterReduction.ColliderCore')
+        if ($cc) {
+            $c = $cc.GetMethod('Run').Invoke($null, @([string](Join-Path $GameDir 'Pathologic_Data'), $false, $info, $warn))
+            if ($c.State -ne 'original') {
+                throw "The original collider bytes could not be written back (state: $($c.State)). Nothing removed. Steam's 'Verify integrity of game files' restores them."
+            }
+            "Mirrored colliders: original scene files ($($c.Changed) colliders written back)."
+        }
     }
     foreach ($d in $pluginDir, $patcherDir) {
         if (Test-Path $d) { Remove-Item -Recurse -Force $d -Confirm:$false; "Removed: $d" }

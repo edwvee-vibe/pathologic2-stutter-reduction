@@ -9,6 +9,18 @@ namespace Pathologic2StutterReduction
         public const string Guid = "pathologic2.stutterreduction";
         public const string FileName = Guid + ".cfg";
 
+        public static ConfigEntry<bool> BindReplaceMirroredColliders(ConfigFile cfg)
+        {
+            return cfg.Bind("Physics", "ReplaceMirroredColliders", true,
+                "The locomotive at the military base by the railway station and the car coupled to it ('Coal-car' in the game files) " +
+                "are mirrored (scale -1), and Unity prepares a mirrored copy of their collision meshes (40,000 and 14,000 vertices) " +
+                "each time the base appears: about " +
+                "110 ms in that frame. true: those 4 colliders (2 in each version of the base) are switched off in the scene files " +
+                "and the mod adds the same colliders without the mirroring, prepared on a background thread. false: the original.\n" +
+                "Applied to the game files at the next game start (Pathologic_Data\\level526 and level527, 1 byte per collider). " +
+                "Set this to false and start the game once before removing the mod.");
+        }
+
         public static ConfigEntry<bool> BindSoundsInMemory(ConfigFile cfg)
         {
             return cfg.Bind("Sounds", "ShortSoundsInMemory", true,

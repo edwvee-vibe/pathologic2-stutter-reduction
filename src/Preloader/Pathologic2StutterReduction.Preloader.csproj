@@ -31,6 +31,7 @@
   <ItemGroup>
     <Compile Include="..\Shared\Settings.cs" Link="Settings.cs" />
     <EmbeddedResource Include="$(DataFile)" LogicalName="audio.data" />
+    <EmbeddedResource Include="..\..\data\mirrored-colliders.tsv" LogicalName="colliders.data" />
   </ItemGroup>
 
 </Project>

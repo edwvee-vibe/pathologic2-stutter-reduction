@@ -42,6 +42,18 @@ namespace Pathologic2StutterReduction
             {
                 log.LogError("Pathologic 2 Stutter Reduction " + Version + ": sounds in memory failed, nothing changed: " + e);
             }
+            try
+            {
+                ConfigFile cfg = new ConfigFile(Path.Combine(Paths.ConfigPath, Settings.FileName), true);
+                ConfigEntry<bool> colliders = Settings.BindReplaceMirroredColliders(cfg);
+                ColliderResult c = ColliderCore.Run(Path.GetDirectoryName(Paths.ManagedPath), colliders.Value, s => log.LogInfo(s), s => log.LogWarning(s));
+                log.LogMessage("Pathologic 2 Stutter Reduction " + Version + ": mirrored colliders " + (colliders.Value ? "replaced" : "original") +
+                               "; game files: " + c);
+            }
+            catch (Exception e)
+            {
+                log.LogError("Pathologic 2 Stutter Reduction " + Version + ": mirrored colliders failed, nothing changed: " + e);
+            }
             finally
             {
                 Logger.Sources.Remove(log);

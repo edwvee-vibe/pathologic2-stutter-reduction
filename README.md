@@ -12,8 +12,8 @@ from the sounds is most noticeable in infected districts.
 > **Caution:** the mod changes how the game loads its sounds, and it was not tested across the whole game. Sounds were
 > only checked on runs through the Town on day 3. If a sound goes missing or starts late, set
 > `ShortSoundsInMemory = false` and `LongSoundsInMemory = false` in the config (see [Disable or uninstall](#disable-or-uninstall)) and please report it.
-> The mod also writes to the game files at every game start (see below); Steam's "Verify integrity of game files"
-> restores them.
+> The mod also writes to the game files at every game start (sounds, see below, and two colliders of one scene, part 6b);
+> Steam's "Verify integrity of game files" restores them.
 
 ## What it changes
 
@@ -151,7 +151,35 @@ time a character needs it, with a load that blocks the frame, and its XML is par
 boy's `IdlePreset_AI` took 104 ms while the military base was loading, and in two other walks 46 and 52 ms.
 `PreloadBehaviourTrees` loads and parses all of them in the main menu (a few tens of milliseconds), as the game's own
 `PreloadBehaviors` option (off) would do at start-up. On the same 5-minute route from the station, the blocking loads
-went from 1 (104 ms) to none. The military base itself still takes about 120 ms to appear; that is not this.
+went from 1 (104 ms) to none. The military base itself still takes about 120 ms to appear; that is part 6b.
+
+### 6b. The mirrored locomotive
+Walking from the railway station towards the Bridge, the game froze for about an eighth of a second, every time, at the
+same spot: the frame in which the military base next to the station appears took about 125 ms. Not the ten soldiers,
+the five tents or the 5,200 objects of the base: together they cost about 5 ms. It was one locomotive.
+
+The locomotive and the car coupled to it (called `Coal-car` in the game files, though it carries guns, and with a
+Cyrillic "С" at the start of its name) stand under a parent object with scale (-1, 1, 1): someone mirrored the train,
+probably to make it face the other way. Mirroring a model costs nothing to draw. But the locomotive's collider is a
+*convex* mesh collider built on its full render mesh: 40,000 vertices, from which the physics engine makes a hull of
+at most 255 faces, more or less a box. The game files carry that hull ready-made for normal colliders, but not for
+mirrored ones: Unity has to mirror the mesh and compute the hull from scratch, on the main thread, each time the
+collider is created. So each time the base appeared, the game spent 98 ms working out the box around a locomotive
+(and 11 ms more for its car, 14,000 vertices). Preparing the data ahead of time does not help, nor does keeping a second
+collider on the same mesh alive: as long as the collider is mirrored, it is cooked again.
+
+`ReplaceMirroredColliders` switches these colliders off in the scene files (1 byte each, in the base and in its
+"army leaving" version; the original bytes are written back when it is off) and adds the same colliders without the
+mirroring: the mesh is copied with the train's position, rotation and mirroring applied, the hull is computed on a
+background thread (about 130 ms, while the player is still far away) and the new collider takes 0.5 ms to add. The
+copies are kept, so when the base appears again they are added at once. In 3 runs past the station the frame went from
+about 125 ms to 19-21 ms. Of the 508 mirrored mesh colliders in the Town, all the others are small (doors of about 500
+vertices), so this is the only one handled.
+
+`BakeMeshColliders` is a broader attempt from the same search: while the city scenes are loaded in the main menu, it
+prepares the physics data of all their mesh colliders (948 meshes, about 0.1 s on background threads) and keeps the 37
+that took at least 1 ms. It did nothing for the locomotive (mirrored), and whether it helps anywhere else was not
+measured: most colliders have their data ready in the game files anyway.
 
 ## Measurements
 Recorded with a frame-time recorder, running through the Town at the same speed (about 5 to 9 minutes each). Frames
@@ -222,6 +250,8 @@ use grows while you play (its memory cleanups run only now and then).
   write each new flock, its birds and frames to `LogOutput.log`).
 - `[Interface] ShowPreloadStatus` (true): the preload line at the bottom of the screen.
 - `[Scripts] PrecompileGameCode` (true): part 6. `PreloadBehaviourTrees` (true): part 6a.
+- `[Physics] ReplaceMirroredColliders` (true, applied to the game files at the next game start), `BakeMeshColliders`
+  (true), `BakeMeshCollidersKeepMs` (1): part 6b.
 - `[Characters] StaggeredReveal` (true), `PartsPerFrame` (50), `PrepareOffscreen` (true), `LogReveals` (false): part 5a.
 - `[LowFpsCompensation] LoadingQueue` (true), `TextureUploads` (false), `ReferenceFps` (120): part 5b. Above about
   80 fps, `LoadingQueue` is probably better off.
@@ -233,17 +263,18 @@ use grows while you play (its memory cleanups run only now and then).
 Everything except the birds, the preload line and the unload margin takes effect at the next game start.
 
 ## Disable or uninstall
-1. Set `ShortSoundsInMemory = false` and `LongSoundsInMemory = false` and start the game once: the original sound bytes
-   are written back.
+1. Set `ShortSoundsInMemory = false`, `LongSoundsInMemory = false` and `ReplaceMirroredColliders = false` and start the
+   game once: the original sound and collider bytes are written back.
 2. Delete both `pathologic2-stutter-reduction` folders (in `BepInEx\plugins` and `BepInEx\patchers`).
 
 Steam's "Verify integrity of game files" also restores the original files.
 
 ## Building
 `build.ps1` builds both DLLs and the release archive; the sound list (`data\streaming-clips.json`) comes from
-`tools\build-audio-data.py`, the preload lists (sounds, street NPCs) from `tools\build-preload-data.py` (Python with
-UnityPy; both read the original game files only). `install.ps1` copies the DLLs into
-the game; `install.ps1 -Uninstall` writes the original sound bytes back first, then removes them.
+`tools\build-audio-data.py`, the preload lists (sounds, street NPCs) from `tools\build-preload-data.py`, the mirrored
+colliders (`data\mirrored-colliders.tsv`) from `tools\build-collider-data.py` (Python with UnityPy; all read the original
+game files only). `install.ps1` copies the DLLs into the game; `install.ps1 -Uninstall` writes the original sound and
+collider bytes back first, then removes them.
 
 ## License
 MIT

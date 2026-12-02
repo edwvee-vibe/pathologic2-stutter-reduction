@@ -37,9 +37,12 @@ namespace Pathologic2StutterReduction
             UnloadMargin.Patch(Logger);
             ScriptPrecompiler.Bind(Config);
             BehaviourPreloader.Bind(Config);
+            ColliderBaker.Bind(Config);
             SpreadUnload.Bind(Config);
             SpreadUnload.Patch(this, Logger);
             GradualActivation.Init(Config, this, Logger);
+            ActivationProbe.Init(Config, this, Logger);
+            MirroredColliders.Init(Config, this, Logger);
             FramePacing.Bind(Config);
             FramePacing.Patch(Logger);
             StaggeredReveal.Init(Config, Logger);
@@ -47,7 +50,8 @@ namespace Pathologic2StutterReduction
                            $"short sounds in memory: {sounds.Value} (up to {maxSeconds.Value} s), long sounds in memory: {longSounds.Value} " +
                            "(set by the preloader at game start)");
             UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnSceneLoaded;
-            bool city = CityPreloader.Textures.Value || CityPreloader.Sounds.Value || CityPreloader.Shaders.Value || CityPreloader.NpcTextures.Value;
+            bool city = CityPreloader.Textures.Value || CityPreloader.Sounds.Value || CityPreloader.Shaders.Value || CityPreloader.NpcTextures.Value ||
+                        ColliderBaker.Enabled.Value;
             if (city)
             {
                 CityPreloader.Patch(Logger);

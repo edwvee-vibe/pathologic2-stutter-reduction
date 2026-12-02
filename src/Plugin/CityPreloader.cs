@@ -117,8 +117,9 @@ namespace Pathologic2StutterReduction
 
         internal static IEnumerator Run(ManualLogSource log)
         {
-            if (!Textures.Value && !Sounds.Value && !Shaders.Value && !NpcTextures.Value) yield break;
-            bool scenes = Textures.Value || Sounds.Value || Shaders.Value;
+            bool colliders = ColliderBaker.Enabled.Value;
+            if (!Textures.Value && !Sounds.Value && !Shaders.Value && !NpcTextures.Value && !colliders) yield break;
+            bool scenes = Textures.Value || Sounds.Value || Shaders.Value || colliders;
             List<string> paths = scenes ? CityScenes() : new List<string>();
             Running = true;
             var total = Stopwatch.StartNew();
@@ -193,6 +194,7 @@ namespace Pathologic2StutterReduction
                 Running = false;
             }
             double loadSeconds = total.Elapsed.TotalSeconds;
+            if (colliders) yield return ColliderBaker.Run(log);
 
             // Street NPCs, before the shader warm-up so that their shaders are warmed up too.
             int npcPrefabs = 0, npcMissing = 0, npcTextures = 0;
@@ -353,6 +355,7 @@ namespace Pathologic2StutterReduction
             if (!ours.Contains(scene.path)) return;
             try
             {
+                if (ColliderBaker.Enabled.Value) ColliderBaker.Collect(scene);
                 // Before Start/Update of anything in it: switch it all off, then unload.
                 foreach (GameObject root in scene.GetRootGameObjects())
                 {
