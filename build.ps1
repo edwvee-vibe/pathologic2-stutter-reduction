@@ -2,7 +2,8 @@
 #   data\streaming-clips.json (the game's streamed sounds, from tools\build-audio-data.py; -RefreshData runs it again,
 #   which needs the original game files) -> obj\audio.data (embedded into the preloader patcher)
 #   -> dist\Pathologic2StutterReduction.dll (plugin), dist\Pathologic2StutterReduction.Preloader.dll (patcher)
-#   -> dist\Pathologic2StutterReduction-<version>.zip, extracted into the game folder.
+#   -> dist\Pathologic2StutterReduction-<version>.zip and -<version>-WeakPC.zip (the same files with a different
+#   BepInEx\config\pathologic2.stutterreduction.cfg), extracted into the game folder.
 # Example: powershell -NoProfile -ExecutionPolicy Bypass -File build.ps1 [-GameDir "D:\Games\Pathologic"] [-RefreshData]
 param(
     [string]$GameDir = "C:\Program Files (x86)\Steam\steamapps\common\Pathologic",
@@ -66,23 +67,61 @@ Copy-Item $plugin, $patcher $dist -Force
 $version = (Get-Item $plugin).VersionInfo.ProductVersion -replace '\+.*$', ''
 "Done: $dist (version $version)"
 
-# Release archive, extracted into the game folder. ZipArchive instead of Compress-Archive: PS 5.1 writes entry names with
-# backslashes, which some unpackers mishandle.
-$zip = Join-Path $dist "Pathologic2StutterReduction-$version.zip"
-if (Test-Path $zip) { Remove-Item $zip -Force -Confirm:$false }
-Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-$archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
-try {
-    $entries = @(
-        @($plugin, 'BepInEx/plugins/pathologic2-stutter-reduction/'),
-        @("$root\README.md", 'BepInEx/plugins/pathologic2-stutter-reduction/'),
-        @("$root\LICENSE", 'BepInEx/plugins/pathologic2-stutter-reduction/'),
-        @($patcher, 'BepInEx/patchers/pathologic2-stutter-reduction/')
-    )
-    foreach ($e in $entries) {
-        [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $e[0], $e[1] + [IO.Path]::GetFileName($e[0])) | Out-Null
+# Two release configs, same plugin: standard (a PC that runs the game steadily above about 80 fps) and weak PC (the low
+# frame rate compensation on, no pass through the Town's scenes in the main menu: about 2 GB less RAM and a shorter menu).
+# Made from the config BepInEx writes into the game folder (it lists every setting with its description and default):
+# every value is set to its default, then the variant's values are applied. Every setting bound in the code must be in it.
+$gameCfg = Join-Path $GameDir 'BepInEx\config\pathologic2.stutterreduction.cfg'
+if (-not (Test-Path $gameCfg)) { throw "No ${gameCfg}: install the mod and start the game once" }
+$cfgLines = [IO.File]::ReadAllLines($gameCfg)
+$bound = Select-String -Path (Join-Path $root 'src\Plugin\*.cs'), (Join-Path $root 'src\Shared\*.cs') -Pattern 'Bind\("([^"]+)",\s*"([^"]+)"' -AllMatches |
+    ForEach-Object { $_.Matches } | ForEach-Object { "[$($_.Groups[1].Value)] $($_.Groups[2].Value)" } | Sort-Object -Unique
+function New-ReleaseConfig([hashtable]$values, [string]$out) {
+    $section = ''; $default = $null; $seen = @{}; $result = New-Object System.Collections.Generic.List[string]
+    foreach ($line in $cfgLines) {
+        if ($line -match '^\[(.+)\]\s*$') { $section = $Matches[1] }
+        elseif ($line -match '^# Default value: ?(.*)$') { $default = $Matches[1] }
+        elseif ($line -match '^([A-Za-z0-9_]+) = ') {
+            $key = "[$section] $($Matches[1])"
+            if ($null -eq $default) { throw "No default value for $key in $gameCfg" }
+            $v = if ($values.ContainsKey($key)) { $values[$key] } else { $default }
+            $line = "$($Matches[1]) = $v"; $seen[$key] = $true; $default = $null
+        }
+        $result.Add($line)
     }
-} finally {
-    $archive.Dispose()
+    foreach ($k in $bound) { if (-not $seen[$k]) { throw "$k is not in ${gameCfg} yet: install this build and start the game once" } }
+    foreach ($k in $values.Keys) { if (-not $seen[$k]) { throw "No $k in $gameCfg" } }
+    [IO.File]::WriteAllLines($out, $result, (New-Object Text.UTF8Encoding($false)))
 }
-"Release archive: $zip"
+$variants = @(
+    @{ Zip = "Pathologic2StutterReduction-$version.zip"; Cfg = 'config-standard.cfg'
+       Values = @{ '[LowFpsCompensation] LoadingQueue' = 'false'; '[Grass] PiecesPerSecond' = '0' } },
+    @{ Zip = "Pathologic2StutterReduction-$version-WeakPC.zip"; Cfg = 'config-weak-pc.cfg'
+       Values = @{ '[LowFpsCompensation] LoadingQueue' = 'true'; '[Grass] PiecesPerSecond' = '120'; '[City] PreloadAllSounds' = 'false'
+                   '[City] WarmUpShaders' = 'false'; '[Physics] BakeMeshColliders' = 'false' } }
+)
+foreach ($v in $variants) { New-ReleaseConfig $v.Values (Join-Path $dist $v.Cfg); "Config: $(Join-Path $dist $v.Cfg)" }
+
+# Release archives, extracted into the game folder. ZipArchive instead of Compress-Archive: PS 5.1 writes entry names with
+# backslashes, which some unpackers mishandle.
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+foreach ($v in $variants) {
+    $zip = Join-Path $dist $v.Zip
+    if (Test-Path $zip) { Remove-Item $zip -Force -Confirm:$false }
+    $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $entries = @(
+            @($plugin, 'BepInEx/plugins/pathologic2-stutter-reduction/Pathologic2StutterReduction.dll'),
+            @("$root\README.md", 'BepInEx/plugins/pathologic2-stutter-reduction/README.md'),
+            @("$root\LICENSE", 'BepInEx/plugins/pathologic2-stutter-reduction/LICENSE'),
+            @($patcher, 'BepInEx/patchers/pathologic2-stutter-reduction/Pathologic2StutterReduction.Preloader.dll'),
+            @((Join-Path $dist $v.Cfg), 'BepInEx/config/pathologic2.stutterreduction.cfg')
+        )
+        foreach ($e in $entries) {
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $e[0], $e[1]) | Out-Null
+        }
+    } finally {
+        $archive.Dispose()
+    }
+    "Release archive: $zip"
+}
